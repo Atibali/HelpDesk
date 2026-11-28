@@ -1,0 +1,37 @@
+using System.Reflection;
+using HelpDesk.Application.Common.Interfaces;
+using HelpDesk.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace HelpDesk.Infrastructure.Persistence;
+
+/// <summary>
+/// Entity Framework Core database context for the IT Help Desk Ticketing System.
+/// </summary>
+public sealed class HelpDeskDbContext(DbContextOptions<HelpDeskDbContext> options)
+    : DbContext(options), IHelpDeskDbContext
+{
+    public DbSet<Role> Roles => Set<Role>();
+    public DbSet<Department> Departments => Set<Department>();
+    public DbSet<User> Users => Set<User>();
+    public DbSet<SupportProfile> SupportProfiles => Set<SupportProfile>();
+    public DbSet<Ticket> Tickets => Set<Ticket>();
+    public DbSet<TicketAttachment> TicketAttachments => Set<TicketAttachment>();
+    public DbSet<TicketComment> TicketComments => Set<TicketComment>();
+    public DbSet<TicketAssignmentLog> TicketAssignmentLogs => Set<TicketAssignmentLog>();
+    public DbSet<TicketAuditLog> TicketAuditLogs => Set<TicketAuditLog>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
+
+        // Atomic sequence for generating unique human-readable ticket numbers (e.g., TKT-2026-01001).
+        modelBuilder.HasSequence<int>("TicketNumberSeq", "dbo")
+            .StartsAt(1001)
+            .IncrementsBy(1);
+    }
+}

@@ -1,0 +1,34 @@
+using HelpDesk.Application.Common.Interfaces;
+using HelpDesk.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace HelpDesk.Infrastructure;
+
+/// <summary>
+/// Registers persistence and infrastructure services into the dependency injection container.
+/// </summary>
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("DefaultConnection")
+            ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
+
+        services.AddDbContext<HelpDeskDbContext>(options =>
+        {
+            options.UseSqlServer(connectionString, sql =>
+            {
+                sql.MigrationsAssembly(typeof(HelpDeskDbContext).Assembly.FullName);
+                sql.EnableRetryOnFailure(maxRetryCount: 3, maxRetryDelay: TimeSpan.FromSeconds(5), errorNumbersToAdd: null);
+            });
+        });
+
+        services.AddScoped<IHelpDeskDbContext>(provider => provider.GetRequiredService<HelpDeskDbContext>());
+
+        return services;
+    }
+}

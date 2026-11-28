@@ -1,0 +1,35 @@
+# .NET / Visual Studio / Rider
+bin/
+obj/
+*.user
+*.suo
+*.cache
+*.log
+.vs/
+.idea/
+TestResults/
+*.trx
+*.coverage
+
+# Secrets & local overrides
+appsettings.*.local.json
+appsettings.Development.json
+!appsettings.Development.example.json
+.env
+.env.*
+!.env.example
+
+# Uploaded runtime files
+backend/src/HelpDesk.Api/Storage/
+Uploads/
+
+# Node / Angular
+frontend/node_modules/
+frontend/.angular/
+frontend/dist/
+frontend/coverage/
+frontend/.env*
+
+# OS
+.DS_Store
+Thumbs.db

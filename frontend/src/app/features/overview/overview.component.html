@@ -1,0 +1,52 @@
+<div class="overview-page">
+  <section class="hero-card">
+    <div>
+      <h1>IT Help Desk Ticketing System</h1>
+      <p>
+        Phase 0 Foundation is configured: layered ASP.NET Core Web API, full SQL Server schema
+        (11 tables + ticket sequence), and Angular 21 workspace with routing and shared shell.
+      </p>
+    </div>
+    <button type="button" class="refresh-btn" (click)="refreshHealth()" [disabled]="loading()">
+      {{ loading() ? 'Checking...' : 'Check API Health' }}
+    </button>
+  </section>
+
+  <section class="cards-grid">
+    <article class="info-card">
+      <h2>API &amp; Database Status</h2>
+      @if (loading()) {
+        <p class="muted">Connecting to backend health endpoint...</p>
+      } @else if (health(); as h) {
+        <dl class="metrics">
+          <div><dt>Service</dt><dd>{{ h.service }}</dd></div>
+          <div><dt>Environment</dt><dd>{{ h.environment }}</dd></div>
+          <div><dt>Database</dt><dd class="ok">{{ h.databaseStatus }}</dd></div>
+          <div><dt>Schema Tables</dt><dd>{{ h.schemaTableCount }}</dd></div>
+        </dl>
+      } @else {
+        <p class="warn">{{ error() }}</p>
+      }
+    </article>
+
+    <article class="info-card">
+      <h2>Next Milestone</h2>
+      <p class="muted">
+        <strong>Phase 1 – Authentication:</strong> Login API, password hashing, JWT token
+        issuance/validation, Angular login screen, HTTP interceptor, and role-protected routes.
+      </p>
+    </article>
+  </section>
+
+  <section class="schema-card">
+    <h2>Database Schema Overview ({{ schemaTables.length }} Tables)</h2>
+    <div class="table-grid">
+      @for (table of schemaTables; track table.name) {
+        <div class="table-item">
+          <div class="table-name">{{ table.name }}</div>
+          <div class="table-purpose">{{ table.purpose }}</div>
+        </div>
+      }
+    </div>
+  </section>
+</div>

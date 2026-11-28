@@ -1,0 +1,71 @@
+<div class="shell" [class.sidebar-open]="sidebarOpen()">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-badge">HD</div>
+      <div>
+        <div class="brand-title">{{ appName }}</div>
+        <div class="brand-subtitle">Ticketing Platform</div>
+      </div>
+    </div>
+
+    <nav class="nav-list" aria-label="Main Navigation">
+      @for (item of navItems; track item.route) {
+        <a
+          class="nav-link"
+          [routerLink]="item.route"
+          routerLinkActive="active"
+          (click)="closeSidebar()"
+        >
+          <span>{{ item.label }}</span>
+          <span class="nav-phase">{{ item.phase }}</span>
+        </a>
+      }
+    </nav>
+
+    <div class="sidebar-footer">
+      <a class="auth-link" routerLink="/login" (click)="closeSidebar()">Sign In (Phase 1)</a>
+    </div>
+  </aside>
+
+  @if (sidebarOpen()) {
+    <div class="backdrop" (click)="closeSidebar()"></div>
+  }
+
+  <div class="workspace">
+    <header class="topbar">
+      <button
+        type="button"
+        class="menu-btn"
+        (click)="toggleSidebar()"
+        aria-label="Toggle navigation"
+      >
+        ☰
+      </button>
+
+      <div class="topbar-meta">
+        <span class="pill pill-neutral">Phase 0 Foundation</span>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="health-pill" [attr.data-state]="healthState()" (click)="checkHealth()">
+          <span class="dot"></span>
+          @switch (healthState()) {
+            @case ('healthy') {
+              <span>API &amp; DB Connected ({{ healthInfo()?.schemaTableCount ?? 0 }} tables)</span>
+            }
+            @case ('checking') {
+              <span>Checking API...</span>
+            }
+            @default {
+              <span>API Offline (Retry)</span>
+            }
+          }
+        </button>
+      </div>
+    </header>
+
+    <main class="content">
+      <router-outlet />
+    </main>
+  </div>
+</div>
