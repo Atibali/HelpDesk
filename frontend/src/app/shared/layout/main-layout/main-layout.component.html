@@ -1,15 +1,15 @@
 <div class="shell" [class.sidebar-open]="sidebarOpen()">
   <aside class="sidebar">
     <div class="brand">
-      <div class="brand-badge">HD</div>
+      <div class="brand-badge" aria-hidden="true">HD</div>
       <div>
         <div class="brand-title">{{ appName }}</div>
-        <div class="brand-subtitle">Ticketing Platform</div>
+        <div class="brand-subtitle">Service Portal</div>
       </div>
     </div>
 
     <nav class="nav-list" aria-label="Main Navigation">
-      @for (item of navItems; track item.route) {
+      @for (item of visibleNavItems(); track item.route) {
         <a
           class="nav-link"
           [routerLink]="item.route"
@@ -17,13 +17,23 @@
           (click)="closeSidebar()"
         >
           <span>{{ item.label }}</span>
-          <span class="nav-phase">{{ item.phase }}</span>
         </a>
       }
     </nav>
 
     <div class="sidebar-footer">
-      <a class="auth-link" routerLink="/login" (click)="closeSidebar()">Sign In (Phase 1)</a>
+      @if (currentUser(); as user) {
+        <div class="user-card">
+          <div class="user-avatar" aria-hidden="true">{{ userInitials() }}</div>
+          <div class="user-details">
+            <div class="user-name">{{ user.fullName }}</div>
+            <div class="user-meta">{{ roleLabel() }}</div>
+          </div>
+        </div>
+        <button type="button" class="logout-btn" (click)="onLogout()">
+          Sign Out
+        </button>
+      }
     </div>
   </aside>
 
@@ -33,34 +43,28 @@
 
   <div class="workspace">
     <header class="topbar">
-      <button
-        type="button"
-        class="menu-btn"
-        (click)="toggleSidebar()"
-        aria-label="Toggle navigation"
-      >
-        ☰
-      </button>
-
-      <div class="topbar-meta">
-        <span class="pill pill-neutral">Phase 0 Foundation</span>
+      <div class="topbar-left">
+        <button
+          type="button"
+          class="menu-btn"
+          (click)="toggleSidebar()"
+          aria-label="Toggle navigation"
+        >
+          ☰
+        </button>
+        <span class="workspace-title">IT Service Management</span>
       </div>
 
-      <div class="topbar-actions">
-        <button type="button" class="health-pill" [attr.data-state]="healthState()" (click)="checkHealth()">
-          <span class="dot"></span>
-          @switch (healthState()) {
-            @case ('healthy') {
-              <span>API &amp; DB Connected ({{ healthInfo()?.schemaTableCount ?? 0 }} tables)</span>
-            }
-            @case ('checking') {
-              <span>Checking API...</span>
-            }
-            @default {
-              <span>API Offline (Retry)</span>
-            }
+      <div class="topbar-right">
+        @if (currentUser(); as user) {
+          @if (user.departmentName) {
+            <span class="dept-chip">{{ user.departmentName }}</span>
           }
-        </button>
+          <span class="role-chip">{{ roleLabel() }}</span>
+        }
+        @if (serviceOnline() === false) {
+          <span class="status-warn">Service Offline</span>
+        }
       </div>
     </header>
 

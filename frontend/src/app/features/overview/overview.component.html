@@ -1,52 +1,66 @@
-<div class="overview-page">
-  <section class="hero-card">
+<div class="dashboard-page">
+  <section class="welcome-card">
     <div>
-      <h1>IT Help Desk Ticketing System</h1>
+      <h1>Welcome back, {{ currentUser()?.fullName ?? 'Team Member' }}</h1>
       <p>
-        Phase 0 Foundation is configured: layered ASP.NET Core Web API, full SQL Server schema
-        (11 tables + ticket sequence), and Angular 21 workspace with routing and shared shell.
+        Submit IT support requests, track ticket progress, and stay updated on resolutions.
       </p>
     </div>
-    <button type="button" class="refresh-btn" (click)="refreshHealth()" [disabled]="loading()">
-      {{ loading() ? 'Checking...' : 'Check API Health' }}
-    </button>
+    <div class="welcome-actions">
+      <a class="btn-primary" routerLink="/tickets/new">+ New Ticket</a>
+      <a class="btn-secondary" routerLink="/tickets">View Tickets</a>
+    </div>
   </section>
 
-  <section class="cards-grid">
-    <article class="info-card">
-      <h2>API &amp; Database Status</h2>
-      @if (loading()) {
-        <p class="muted">Connecting to backend health endpoint...</p>
-      } @else if (health(); as h) {
-        <dl class="metrics">
-          <div><dt>Service</dt><dd>{{ h.service }}</dd></div>
-          <div><dt>Environment</dt><dd>{{ h.environment }}</dd></div>
-          <div><dt>Database</dt><dd class="ok">{{ h.databaseStatus }}</dd></div>
-          <div><dt>Schema Tables</dt><dd>{{ h.schemaTableCount }}</dd></div>
+  <section class="stats-grid" aria-label="Ticket Summary">
+    <article class="stat-card">
+      <span class="stat-label">Open Requests</span>
+      <span class="stat-value">0</span>
+      <span class="stat-hint">Awaiting assignment</span>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">In Progress</span>
+      <span class="stat-value">0</span>
+      <span class="stat-hint">Actively handled by IT</span>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Resolved</span>
+      <span class="stat-value">0</span>
+      <span class="stat-hint">Completed requests</span>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Reopened</span>
+      <span class="stat-value">0</span>
+      <span class="stat-hint">Follow-up required</span>
+    </article>
+  </section>
+
+  <section class="lower-grid">
+    <article class="panel-card">
+      <h2>Support Categories</h2>
+      <div class="category-grid">
+        @for (cat of quickCategories; track cat.name) {
+          <a class="category-item" routerLink="/tickets/new">
+            <div class="category-name">{{ cat.name }}</div>
+            <div class="category-desc">{{ cat.description }}</div>
+          </a>
+        }
+      </div>
+    </article>
+
+    <article class="panel-card">
+      <h2>Your Profile</h2>
+      @if (currentUser(); as user) {
+        <dl class="profile-list">
+          <div><dt>Employee ID</dt><dd>{{ user.employeeCode }}</dd></div>
+          <div><dt>Email</dt><dd>{{ user.email }}</dd></div>
+          <div><dt>Role</dt><dd>{{ user.role }}</dd></div>
+          <div><dt>Department</dt><dd>{{ user.departmentName ?? 'General' }}</dd></div>
+          @if (user.lastLoginAtUtc) {
+            <div><dt>Last Sign-In</dt><dd>{{ user.lastLoginAtUtc | date: 'medium' }}</dd></div>
+          }
         </dl>
-      } @else {
-        <p class="warn">{{ error() }}</p>
       }
     </article>
-
-    <article class="info-card">
-      <h2>Next Milestone</h2>
-      <p class="muted">
-        <strong>Phase 1 – Authentication:</strong> Login API, password hashing, JWT token
-        issuance/validation, Angular login screen, HTTP interceptor, and role-protected routes.
-      </p>
-    </article>
-  </section>
-
-  <section class="schema-card">
-    <h2>Database Schema Overview ({{ schemaTables.length }} Tables)</h2>
-    <div class="table-grid">
-      @for (table of schemaTables; track table.name) {
-        <div class="table-item">
-          <div class="table-name">{{ table.name }}</div>
-          <div class="table-purpose">{{ table.purpose }}</div>
-        </div>
-      }
-    </div>
   </section>
 </div>

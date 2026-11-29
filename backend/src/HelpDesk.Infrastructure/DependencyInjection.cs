@@ -1,5 +1,8 @@
 using HelpDesk.Application.Common.Interfaces;
+using HelpDesk.Application.Common.Options;
+using HelpDesk.Application.Features.Auth;
 using HelpDesk.Infrastructure.Persistence;
+using HelpDesk.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace HelpDesk.Infrastructure;
 
 /// <summary>
-/// Registers persistence and infrastructure services into the dependency injection container.
+/// Registers persistence, security, and application services into the dependency injection container.
 /// </summary>
 public static class DependencyInjection
 {
@@ -28,6 +31,11 @@ public static class DependencyInjection
         });
 
         services.AddScoped<IHelpDeskDbContext>(provider => provider.GetRequiredService<HelpDeskDbContext>());
+
+        services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
+        services.AddSingleton<IPasswordHasherService, PasswordHasherService>();
+        services.AddSingleton<IJwtTokenService, JwtTokenService>();
+        services.AddScoped<IAuthService, AuthService>();
 
         return services;
     }

@@ -1,52 +1,29 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { SystemHealth } from '../../core/models/api-response.model';
-import { HealthService } from '../../core/services/health.service';
+import { DatePipe } from '@angular/common';
+import { Component, OnInit, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { AuthService } from '../../core/services/auth.service';
 
 @Component({
   selector: 'app-overview',
   standalone: true,
+  imports: [RouterLink, DatePipe],
   templateUrl: './overview.component.html',
   styleUrl: './overview.component.scss'
 })
 export class OverviewComponent implements OnInit {
-  private readonly healthService = inject(HealthService);
+  private readonly authService = inject(AuthService);
 
-  protected readonly loading = signal(true);
-  protected readonly error = signal<string | null>(null);
-  protected readonly health = signal<SystemHealth | null>(null);
+  protected readonly currentUser = this.authService.currentUser;
 
-  protected readonly schemaTables = [
-    { name: 'Roles', purpose: 'Employee, SupportTeam, ReportingHead, Admin definitions' },
-    { name: 'Departments', purpose: 'Department/team scope and Reporting Head mapping' },
-    { name: 'Users', purpose: 'Accounts, password hash, role, department, active state' },
-    { name: 'SupportProfiles', purpose: 'Availability, auto-assign eligibility, capacity limit' },
-    { name: 'Tickets', purpose: 'Core ticket lifecycle, priority, queue, resolution, review' },
-    { name: 'TicketAttachments', purpose: 'Uploaded file metadata and storage references' },
-    { name: 'TicketComments', purpose: 'User updates and internal support notes' },
-    { name: 'TicketAssignmentLogs', purpose: 'Auto-assignment, queue, and reassignment records' },
-    { name: 'TicketAuditLogs', purpose: 'Immutable activity timeline and before/after audit trail' },
-    { name: 'Notifications', purpose: 'In-app user alerts for ticket lifecycle events' },
-    { name: 'SystemSettings', purpose: 'Configurable capacity, attachment, and assignment rules' }
+  protected readonly quickCategories = [
+    { name: 'Hardware', description: 'Laptops, monitors, peripherals, and desk equipment.' },
+    { name: 'Software', description: 'Application installs, licenses, and OS issues.' },
+    { name: 'Network', description: 'VPN, Wi-Fi connectivity, and office network access.' },
+    { name: 'Access', description: 'Account permissions, SSO, and shared drive access.' }
   ];
 
   ngOnInit(): void {
-    this.refreshHealth();
-  }
-
-  protected refreshHealth(): void {
-    this.loading.set(true);
-    this.error.set(null);
-
-    this.healthService.getSystemHealth().subscribe({
-      next: (res) => {
-        this.health.set(res.data);
-        this.loading.set(false);
-      },
-      error: () => {
-        this.health.set(null);
-        this.error.set('Backend API is not running yet. Start HelpDesk.Api on http://localhost:5158 to verify live connectivity.');
-        this.loading.set(false);
-      }
-    });
+    // Refresh authenticated user profile in the background to ensure session state stays current.
+    this.authService.fetchCurrentUser().subscribe({ error: () => undefined });
   }
 }

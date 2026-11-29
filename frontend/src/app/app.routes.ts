@@ -1,52 +1,56 @@
 import { Routes } from '@angular/router';
+import { authGuard, guestGuard, roleGuard } from './core/guards/auth.guard';
+import { LoginComponent } from './features/auth/login/login.component';
+import { HomeComponent } from './features/home/home.component';
 import { OverviewComponent } from './features/overview/overview.component';
 import { ComingSoonComponent } from './features/placeholder/coming-soon.component';
 import { MainLayoutComponent } from './shared/layout/main-layout/main-layout.component';
 
 export const routes: Routes = [
   {
+    path: '',
+    pathMatch: 'full',
+    component: HomeComponent
+  },
+  {
     path: 'login',
-    component: ComingSoonComponent,
-    data: {
-      title: 'Authentication & Sign In',
-      phase: 'Phase 1',
-      description: 'Login page, JWT authentication, and protected route guards will be built in Phase 1.'
-    }
+    component: LoginComponent,
+    canActivate: [guestGuard]
   },
   {
     path: '',
     component: MainLayoutComponent,
+    canActivate: [authGuard],
     children: [
-      { path: '', redirectTo: 'overview', pathMatch: 'full' },
-      { path: 'overview', component: OverviewComponent },
+      { path: 'dashboard', component: OverviewComponent },
+      { path: 'overview', redirectTo: 'dashboard', pathMatch: 'full' },
       {
         path: 'tickets',
         component: ComingSoonComponent,
         data: {
-          title: 'Ticket Tracking & List',
-          phase: 'Phases 3–6',
-          description: 'Ticket listing, filtering, details, status workflow, and activity timeline.'
+          title: 'Tickets',
+          description: 'View, filter, and track your department and assigned IT support requests.'
         }
       },
       {
         path: 'tickets/new',
         component: ComingSoonComponent,
         data: {
-          title: 'Raise New IT Ticket',
-          phase: 'Phases 3–4',
-          description: 'Ticket creation form with category, priority, and file attachments.'
+          title: 'Raise New Ticket',
+          description: 'Submit a new hardware, software, network, or access support request.'
         }
       },
       {
         path: 'admin',
         component: ComingSoonComponent,
+        canActivate: [roleGuard],
         data: {
-          title: 'User Management & System Settings',
-          phase: 'Phases 2 & 11',
+          roles: ['Admin'],
+          title: 'Administration',
           description: 'Manage users, roles, departments, support capacities, and system settings.'
         }
       }
     ]
   },
-  { path: '**', redirectTo: 'overview' }
+  { path: '**', redirectTo: '' }
 ];

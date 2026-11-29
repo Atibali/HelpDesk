@@ -1,0 +1,52 @@
+<div class="home-page">
+  <header class="site-header">
+    <a class="brand" routerLink="/">
+      <span class="brand-badge" aria-hidden="true">HD</span>
+      <span class="brand-name">{{ appName }}</span>
+    </a>
+
+    <nav class="header-actions" aria-label="Primary">
+      @if (isAuthenticated()) {
+        <a class="btn-primary" routerLink="/dashboard">Go to Dashboard</a>
+      } @else {
+        <a class="btn-primary" routerLink="/login">Sign In</a>
+      }
+    </nav>
+  </header>
+
+  <main class="main-content">
+    <section class="hero">
+      <h1>IT Support, Simplified.</h1>
+      <p class="subtitle">
+        A centralized portal for employees and IT teams to report issues, prioritize urgent
+        requests, and track resolutions from start to finish.
+      </p>
+
+      <div class="hero-actions">
+        @if (isAuthenticated()) {
+          <a class="btn-primary btn-lg" routerLink="/dashboard">Open Dashboard</a>
+          <a class="btn-ghost btn-lg" routerLink="/tickets/new">Raise New Ticket</a>
+        } @else {
+          <a class="btn-primary btn-lg" routerLink="/login">Sign In to Portal</a>
+        }
+      </div>
+
+      @if (currentUser(); as user) {
+        <p class="signed-in-note">Signed in as {{ user.fullName }} ({{ user.email }})</p>
+      }
+    </section>
+
+    <section class="highlights" aria-label="Core Capabilities">
+      @for (item of highlights; track item.title) {
+        <article class="highlight-card">
+          <h2>{{ item.title }}</h2>
+          <p>{{ item.description }}</p>
+        </article>
+      }
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>{{ appName }} • Internal Service Desk</span>
+  </footer>
+</div>

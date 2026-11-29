@@ -4,13 +4,11 @@ Full-stack IT Help Desk Ticketing System built with **ASP.NET Core Web API (.NET
 
 ---
 
-## Current Status: Phase 0 – Setup & Full Database Schema
+## Current Status: Phase 1 – Authentication (Completed)
 
 Implemented deliverables:
-- Clean layered .NET 10 backend solution (`backend/HelpDesk.slnx`)
-- Full SQL Server database schema (`11` domain tables + `dbo.TicketNumberSeq` sequence + initial seed data) via EF Core migrations and exported idempotent SQL script (`database/schema.sql`)
-- ASP.NET Core Web API foundation with Swagger/OpenAPI, CORS, global exception handling middleware, and live database health check (`GET /api/health`)
-- Angular 21 frontend (`frontend/`) with environment configuration, routing, shared responsive shell layout, and live API health status integration
+- **Phase 0 – Setup & Full Schema:** Clean layered .NET 10 solution (`backend/HelpDesk.slnx`), full SQL Server schema (`11` domain tables + `dbo.TicketNumberSeq` + seed data in `database/schema.sql`), Swagger/CORS/health API (`GET /api/health`), and Angular 21 shell.
+- **Phase 1 – Authentication:** PBKDF2 password hashing (`PasswordHasherService`), HMAC-SHA256 JWT token issuance/validation (`JwtTokenService`), `AuthController` (`POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/logout`), development test user seeder (`DatabaseSeeder`), Angular `LoginComponent`, `AuthService`, `authInterceptor`, `authGuard`/`guestGuard`/`roleGuard`, and logout flow.
 
 ---
 
@@ -131,3 +129,18 @@ cd frontend
 npx ng build --configuration development
 npx ng test --watch=false
 ```
+
+### 6. Development Seeded Test Accounts (Phase 1)
+When running `HelpDesk.Api` in `Development` mode, `DatabaseSeeder` idempotently seeds one active account per role (all using password `Password123!`):
+
+| Role | Email | Department |
+| --- | --- | --- |
+| `Admin` | `admin@helpdesk.local` | Information Technology (`IT`) |
+| `SupportTeam` | `support1@helpdesk.local` | Information Technology (`IT`) |
+| `ReportingHead` | `head.eng@helpdesk.local` | Engineering (`ENG`) |
+| `Employee` | `employee1@helpdesk.local` | Engineering (`ENG`) |
+
+Auth endpoints:
+- `POST /api/auth/login` — Issues JWT bearer token and user profile
+- `GET /api/auth/me` — Protected endpoint returning authenticated user profile
+- `POST /api/auth/logout` — Protected endpoint acknowledging logout
