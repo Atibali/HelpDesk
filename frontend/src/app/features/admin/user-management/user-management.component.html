@@ -1,0 +1,353 @@
+<div class="admin-page">
+  <header class="page-header">
+    <div>
+      <h1>User &amp; Department Administration</h1>
+      <p>Manage employee accounts, role permissions, support capacity, and departments.</p>
+    </div>
+
+    <div class="header-actions">
+      @if (activeTab() === 'users') {
+        <button type="button" class="btn-primary" (click)="openCreateUser()">+ Add User</button>
+      } @else {
+        <button type="button" class="btn-primary" (click)="openCreateDepartment()">+ Add Department</button>
+      }
+    </div>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button
+      type="button"
+      class="tab-btn"
+      [class.active]="activeTab() === 'users'"
+      (click)="activeTab.set('users')"
+    >
+      Users ({{ users().length }})
+    </button>
+    <button
+      type="button"
+      class="tab-btn"
+      [class.active]="activeTab() === 'departments'"
+      (click)="activeTab.set('departments')"
+    >
+      Departments ({{ departments().length }})
+    </button>
+  </div>
+
+  @if (bannerSuccess(); as ok) {
+    <div class="alert alert-success">{{ ok }}</div>
+  }
+  @if (bannerError(); as err) {
+    <div class="alert alert-error">{{ err }}</div>
+  }
+
+  @if (activeTab() === 'users') {
+    <section class="panel">
+      <div class="filter-bar">
+        <input
+          type="search"
+          class="filter-input"
+          placeholder="Search name, email, or employee code..."
+          [(ngModel)]="searchTerm"
+          (keyup.enter)="applyFilters()"
+        />
+
+        <select [(ngModel)]="selectedRoleId" (change)="applyFilters()">
+          <option [ngValue]="null">All Roles</option>
+          @for (role of roles(); track role.id) {
+            <option [ngValue]="role.id">{{ role.name }}</option>
+          }
+        </select>
+
+        <select [(ngModel)]="selectedDepartmentId" (change)="applyFilters()">
+          <option [ngValue]="null">All Departments</option>
+          @for (dept of departments(); track dept.id) {
+            <option [ngValue]="dept.id">{{ dept.name }}</option>
+          }
+        </select>
+
+        <select [(ngModel)]="selectedStatus" (change)="applyFilters()">
+          <option [ngValue]="null">All Statuses</option>
+          <option [ngValue]="true">Active</option>
+          <option [ngValue]="false">Inactive</option>
+        </select>
+
+        <button type="button" class="btn-secondary" (click)="applyFilters()">Search</button>
+        <button type="button" class="btn-ghost" (click)="clearFilters()">Reset</button>
+      </div>
+
+      @if (loading()) {
+        <div class="empty-state">Loading users...</div>
+      } @else if (users().length === 0) {
+        <div class="empty-state">No users matched your current filters.</div>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Employee</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Department</th>
+                <th>Status</th>
+                <th>Last Sign-In</th>
+                <th class="actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (user of users(); track user.id) {
+                <tr>
+                  <td>
+                    <div class="primary-cell">{{ user.fullName }}</div>
+                    <div class="secondary-cell">{{ user.employeeCode }}</div>
+                  </td>
+                  <td>{{ user.email }}</td>
+                  <td>
+                    <span class="role-badge" [attr.data-role]="user.roleName">{{ user.roleName }}</span>
+                    @if (user.supportMaxActiveTickets) {
+                      <div class="secondary-cell">Cap: {{ user.supportMaxActiveTickets }}</div>
+                    }
+                  </td>
+                  <td>{{ user.departmentName ?? '—' }}</td>
+                  <td>
+                    <span class="status-pill" [class.inactive]="!user.isActive">
+                      {{ user.isActive ? 'Active' : 'Inactive' }}
+                    </span>
+                  </td>
+                  <td>
+                    {{ user.lastLoginAtUtc ? (user.lastLoginAtUtc | date: 'short') : 'Never' }}
+                  </td>
+                  <td class="actions-col">
+                    <div class="row-actions">
+                      <button type="button" class="action-link" (click)="openEditUser(user)">Edit</button>
+                      <button type="button" class="action-link" (click)="openResetPassword(user)">Password</button>
+                      <button
+                        type="button"
+                        class="action-link"
+                        [class.danger]="user.isActive"
+                        [disabled]="user.id === currentUserId() && user.isActive"
+                        (click)="toggleUserStatus(user)"
+                      >
+                        {{ user.isActive ? 'Deactivate' : 'Activate' }}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  } @else {
+    <section class="panel">
+      @if (departments().length === 0) {
+        <div class="empty-state">No departments configured.</div>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Department</th>
+                <th>Reporting Head</th>
+                <th>Members</th>
+                <th>Status</th>
+                <th class="actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (dept of departments(); track dept.id) {
+                <tr>
+                  <td><span class="code-pill">{{ dept.code }}</span></td>
+                  <td>
+                    <div class="primary-cell">{{ dept.name }}</div>
+                    @if (dept.description) {
+                      <div class="secondary-cell">{{ dept.description }}</div>
+                    }
+                  </td>
+                  <td>{{ dept.reportingHeadName ?? 'Unassigned' }}</td>
+                  <td>{{ dept.memberCount }}</td>
+                  <td>
+                    <span class="status-pill" [class.inactive]="!dept.isActive">
+                      {{ dept.isActive ? 'Active' : 'Inactive' }}
+                    </span>
+                  </td>
+                  <td class="actions-col">
+                    <button type="button" class="action-link" (click)="openEditDepartment(dept)">Edit</button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+</div>
+
+@if (userModalOpen()) {
+  <div class="modal-backdrop" (click)="closeUserModal()">
+    <div class="modal" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h2>{{ editingUser() ? 'Edit User' : 'Add New User' }}</h2>
+        <button type="button" class="close-btn" (click)="closeUserModal()">✕</button>
+      </div>
+
+      @if (modalError(); as err) {
+        <div class="alert alert-error">{{ err }}</div>
+      }
+
+      <form [formGroup]="userForm" (ngSubmit)="saveUser()" class="modal-form">
+        <div class="form-grid">
+          <div class="field">
+            <label for="empCode">Employee Code</label>
+            <input id="empCode" type="text" formControlName="employeeCode" placeholder="EMP-0010" />
+          </div>
+
+          <div class="field">
+            <label for="fullName">Full Name</label>
+            <input id="fullName" type="text" formControlName="fullName" placeholder="Full Name" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="userEmail">Work Email</label>
+          <input id="userEmail" type="email" formControlName="email" placeholder="user@company.com" />
+        </div>
+
+        @if (!editingUser()) {
+          <div class="field">
+            <label for="userPassword">Initial Password</label>
+            <input id="userPassword" type="password" formControlName="password" placeholder="Minimum 6 characters" />
+          </div>
+        }
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="userRole">Role</label>
+            <select id="userRole" formControlName="roleId">
+              @for (role of roles(); track role.id) {
+                <option [value]="role.id">{{ role.name }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="userDept">Department</label>
+            <select id="userDept" formControlName="departmentId">
+              <option [ngValue]="null">None (Admin only)</option>
+              @for (dept of departments(); track dept.id) {
+                <option [ngValue]="dept.id">{{ dept.name }}</option>
+              }
+            </select>
+          </div>
+        </div>
+
+        @if (isSupportRoleSelected) {
+          <div class="field">
+            <label for="maxActive">Active Ticket Capacity</label>
+            <input id="maxActive" type="number" min="1" max="50" formControlName="maxActiveTickets" />
+          </div>
+        }
+
+        <label class="checkbox-row">
+          <input type="checkbox" formControlName="isActive" />
+          <span>Account is active and permitted to sign in</span>
+        </label>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" (click)="closeUserModal()">Cancel</button>
+          <button type="submit" class="btn-primary" [disabled]="saving()">
+            {{ saving() ? 'Saving...' : (editingUser() ? 'Save Changes' : 'Create User') }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+}
+
+@if (resetModalUser(); as user) {
+  <div class="modal-backdrop" (click)="closeResetPassword()">
+    <div class="modal modal-sm" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h2>Reset Password</h2>
+        <button type="button" class="close-btn" (click)="closeResetPassword()">✕</button>
+      </div>
+      <p class="modal-subtitle">Set a new password for <strong>{{ user.fullName }}</strong> ({{ user.email }}).</p>
+
+      @if (resetError(); as err) {
+        <div class="alert alert-error">{{ err }}</div>
+      }
+
+      <form [formGroup]="resetPasswordForm" (ngSubmit)="submitResetPassword()" class="modal-form">
+        <div class="field">
+          <label for="newPwd">New Password</label>
+          <input id="newPwd" type="password" formControlName="newPassword" placeholder="Minimum 6 characters" />
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" (click)="closeResetPassword()">Cancel</button>
+          <button type="submit" class="btn-primary" [disabled]="saving()">
+            {{ saving() ? 'Updating...' : 'Update Password' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+}
+
+@if (deptModalOpen()) {
+  <div class="modal-backdrop" (click)="closeDepartmentModal()">
+    <div class="modal" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h2>{{ editingDepartment() ? 'Edit Department' : 'Add Department' }}</h2>
+        <button type="button" class="close-btn" (click)="closeDepartmentModal()">✕</button>
+      </div>
+
+      @if (deptModalError(); as err) {
+        <div class="alert alert-error">{{ err }}</div>
+      }
+
+      <form [formGroup]="departmentForm" (ngSubmit)="saveDepartment()" class="modal-form">
+        <div class="form-grid">
+          <div class="field">
+            <label for="deptCode">Code</label>
+            <input id="deptCode" type="text" formControlName="code" placeholder="IT" />
+          </div>
+
+          <div class="field">
+            <label for="deptName">Department Name</label>
+            <input id="deptName" type="text" formControlName="name" placeholder="Information Technology" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="deptDesc">Description</label>
+          <input id="deptDesc" type="text" formControlName="description" placeholder="Optional team description" />
+        </div>
+
+        <div class="field">
+          <label for="deptHead">Reporting Head</label>
+          <select id="deptHead" formControlName="reportingHeadId">
+            <option [ngValue]="null">Unassigned</option>
+            @for (head of reportingHeadUsers(); track head.id) {
+              <option [ngValue]="head.id">{{ head.fullName }} ({{ head.email }})</option>
+            }
+          </select>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" formControlName="isActive" />
+          <span>Department is active</span>
+        </label>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" (click)="closeDepartmentModal()">Cancel</button>
+          <button type="submit" class="btn-primary" [disabled]="saving()">
+            {{ saving() ? 'Saving...' : (editingDepartment() ? 'Save Changes' : 'Create Department') }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+}

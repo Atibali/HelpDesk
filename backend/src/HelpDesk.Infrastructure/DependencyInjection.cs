@@ -1,6 +1,8 @@
 using HelpDesk.Application.Common.Interfaces;
 using HelpDesk.Application.Common.Options;
 using HelpDesk.Application.Features.Auth;
+using HelpDesk.Application.Features.Departments;
+using HelpDesk.Application.Features.Users;
 using HelpDesk.Infrastructure.Persistence;
 using HelpDesk.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
@@ -36,6 +38,8 @@ public static class DependencyInjection
         services.AddSingleton<IPasswordHasherService, PasswordHasherService>();
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IUserManagementService, UserManagementService>();
+        services.AddScoped<IDepartmentService, DepartmentService>();
 
         return services;
     }

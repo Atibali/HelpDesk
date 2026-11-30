@@ -51,7 +51,8 @@ export class MainLayoutComponent implements OnInit {
     { label: 'Dashboard', route: '/dashboard' },
     { label: 'Tickets', route: '/tickets' },
     { label: 'New Ticket', route: '/tickets/new' },
-    { label: 'Administration', route: '/admin', roles: ['Admin'] }
+    { label: 'Team Directory', route: '/team', roles: ['ReportingHead'] },
+    { label: 'User Management', route: '/admin', roles: ['Admin'] }
   ];
 
   protected readonly visibleNavItems = computed(() => {

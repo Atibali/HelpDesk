@@ -1,8 +1,10 @@
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json.Serialization;
+using HelpDesk.Api.Authorization;
 using HelpDesk.Api.Middleware;
 using HelpDesk.Application.Common.Options;
+using HelpDesk.Domain.Enums;
 using HelpDesk.Infrastructure;
 using HelpDesk.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -43,7 +45,17 @@ builder.Services.AddAuthentication(options =>
     };
 });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(AuthorizationPolicies.AdminOnly, policy =>
+        policy.RequireRole(nameof(UserRole.Admin)));
+
+    options.AddPolicy(AuthorizationPolicies.ReportingHeadOrAdmin, policy =>
+        policy.RequireRole(nameof(UserRole.ReportingHead), nameof(UserRole.Admin)));
+
+    options.AddPolicy(AuthorizationPolicies.SupportOrAdmin, policy =>
+        policy.RequireRole(nameof(UserRole.SupportTeam), nameof(UserRole.Admin)));
+});
 
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
