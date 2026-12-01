@@ -1,0 +1,243 @@
+<div class="ticket-page">
+  <div class="page-header">
+    <div>
+      <span class="eyebrow">IT SUPPORT</span>
+      <h1>Raise New Ticket</h1>
+      <p>
+        Describe your IT issue and our support team will assist you.
+      </p>
+    </div>
+
+    <a class="back-link" routerLink="/dashboard">
+      ← Back to Dashboard
+    </a>
+  </div>
+
+  @if (createdTicket(); as ticket) {
+    <div class="success-card" role="status">
+      <div class="success-icon">✓</div>
+
+      <div class="success-content">
+        <h2>Ticket created successfully!</h2>
+
+        <p>
+          Your support request has been submitted.
+        </p>
+
+        <div class="ticket-number">
+          {{ ticket.ticketNumber }}
+        </div>
+
+        <div class="success-details">
+          <span>Status</span>
+          <strong>{{ ticket.status }}</strong>
+        </div>
+
+        <div class="success-details">
+          <span>Category</span>
+          <strong>{{ ticket.category }}</strong>
+        </div>
+
+        <div class="success-details">
+          <span>Priority</span>
+          <strong>{{ ticket.priority }}</strong>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (errorMessage(); as error) {
+    <div class="error-banner" role="alert">
+      <span class="error-icon">!</span>
+      <span>{{ error }}</span>
+    </div>
+  }
+
+  <section class="form-card">
+    <div class="form-heading">
+      <h2>Ticket Details</h2>
+      <p>Fields marked with * are required.</p>
+    </div>
+
+    <form
+      [formGroup]="ticketForm"
+      (ngSubmit)="submitTicket()"
+      novalidate
+    >
+      <!-- Title -->
+      <div class="form-group">
+        <label for="title">
+          Issue Title <span class="required">*</span>
+        </label>
+
+        <input
+          id="title"
+          type="text"
+          formControlName="title"
+          placeholder="Example: Laptop is not starting"
+          maxlength="200"
+          (input)="clearMessages()"
+          [class.invalid]="titleControl.invalid && titleControl.touched"
+        />
+
+        <div class="field-footer">
+          @if (titleControl.invalid && titleControl.touched) {
+            <span class="field-error">
+              @if (titleControl.hasError('required')) {
+                Title is required.
+              } @else if (titleControl.hasError('minlength')) {
+                Title must contain at least 3 characters.
+              } @else if (titleControl.hasError('maxlength')) {
+                Title cannot exceed 200 characters.
+              }
+            </span>
+          }
+
+          <span class="character-count">
+            {{ titleControl.value.length }}/200
+          </span>
+        </div>
+      </div>
+
+      <!-- Description -->
+      <div class="form-group">
+        <label for="description">
+          Issue Description <span class="required">*</span>
+        </label>
+
+        <textarea
+          id="description"
+          formControlName="description"
+          rows="6"
+          maxlength="4000"
+          placeholder="Explain the issue, when it started, and what you have already tried..."
+          (input)="clearMessages()"
+          [class.invalid]="descriptionControl.invalid && descriptionControl.touched"
+        ></textarea>
+
+        <div class="field-footer">
+          @if (descriptionControl.invalid && descriptionControl.touched) {
+            <span class="field-error">
+              @if (descriptionControl.hasError('required')) {
+                Description is required.
+              } @else if (descriptionControl.hasError('minlength')) {
+                Description must contain at least 10 characters.
+              } @else if (descriptionControl.hasError('maxlength')) {
+                Description cannot exceed 4000 characters.
+              }
+            </span>
+          }
+
+          <span class="character-count">
+            {{ descriptionControl.value.length }}/4000
+          </span>
+        </div>
+      </div>
+
+      <!-- Category and Priority -->
+      <div class="form-row">
+        <div class="form-group">
+          <label for="category">
+            Category <span class="required">*</span>
+          </label>
+
+          <select
+            id="category"
+            formControlName="category"
+            (change)="clearMessages()"
+            [class.invalid]="categoryControl.invalid && categoryControl.touched"
+          >
+            <option value="" disabled>Select category</option>
+
+            @for (category of categories; track category) {
+              <option [value]="category">
+                {{ category }}
+              </option>
+            }
+          </select>
+
+          @if (categoryControl.invalid && categoryControl.touched) {
+            <span class="field-error">
+              Please select a category.
+            </span>
+          }
+        </div>
+
+        <div class="form-group">
+          <label for="priority">
+            Priority <span class="required">*</span>
+          </label>
+
+          <select
+            id="priority"
+            formControlName="priority"
+            (change)="clearMessages()"
+            [class.invalid]="priorityControl.invalid && priorityControl.touched"
+          >
+            @for (priority of priorities; track priority) {
+              <option [value]="priority">
+                {{ priority }}
+              </option>
+            }
+          </select>
+
+          @if (priorityControl.invalid && priorityControl.touched) {
+            <span class="field-error">
+              Please select a priority.
+            </span>
+          }
+        </div>
+      </div>
+
+      <!-- Priority guidance -->
+      <div class="priority-help">
+        <h3>Priority guidance</h3>
+
+        <div class="priority-list">
+          <div>
+            <span class="priority-dot low"></span>
+            <strong>Low</strong>
+            <p>Minor issue with little impact.</p>
+          </div>
+
+          <div>
+            <span class="priority-dot medium"></span>
+            <strong>Medium</strong>
+            <p>Normal issue affecting work.</p>
+          </div>
+
+          <div>
+            <span class="priority-dot high"></span>
+            <strong>High</strong>
+            <p>Significant impact on productivity.</p>
+          </div>
+
+          <div>
+            <span class="priority-dot critical"></span>
+            <strong>Critical</strong>
+            <p>Urgent issue affecting major operations.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Submit -->
+      <div class="form-actions">
+        <a class="cancel-button" routerLink="/dashboard">
+          Cancel
+        </a>
+
+        <button
+          type="submit"
+          [disabled]="isSubmitting()"
+        >
+          @if (isSubmitting()) {
+            <span class="spinner"></span>
+            Submitting...
+          } @else {
+            Submit Ticket
+          }
+        </button>
+      </div>
+    </form>
+  </section>
+</div>

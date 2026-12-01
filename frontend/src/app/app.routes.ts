@@ -7,17 +7,18 @@ import { OverviewComponent } from './features/overview/overview.component';
 import { ComingSoonComponent } from './features/placeholder/coming-soon.component';
 import { TeamDirectoryComponent } from './features/team/team-directory.component';
 import { MainLayoutComponent } from './shared/layout/main-layout/main-layout.component';
+import { CreateTicketComponent } from './features/tickets/create-ticket/create-ticket.component';
 
 export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    component: HomeComponent
+    component: HomeComponent,
   },
   {
     path: 'login',
     component: LoginComponent,
-    canActivate: [guestGuard]
+    canActivate: [guestGuard],
   },
   {
     path: '',
@@ -31,34 +32,30 @@ export const routes: Routes = [
         component: ComingSoonComponent,
         data: {
           title: 'Tickets',
-          description: 'View, filter, and track your department and assigned IT support requests.'
-        }
+          description: 'View, filter, and track your department and assigned IT support requests.',
+        },
       },
       {
         path: 'tickets/new',
-        component: ComingSoonComponent,
-        data: {
-          title: 'Raise New Ticket',
-          description: 'Submit a new hardware, software, network, or access support request.'
-        }
+        component: CreateTicketComponent,
       },
       {
         path: 'team',
         component: TeamDirectoryComponent,
         canActivate: [roleGuard],
         data: {
-          roles: ['ReportingHead', 'Admin']
-        }
+          roles: ['ReportingHead', 'Admin'],
+        },
       },
       {
         path: 'admin',
         component: UserManagementComponent,
         canActivate: [roleGuard],
         data: {
-          roles: ['Admin']
-        }
-      }
-    ]
+          roles: ['Admin'],
+        },
+      },
+    ],
   },
-  { path: '**', redirectTo: '' }
+  { path: '**', redirectTo: '' },
 ];

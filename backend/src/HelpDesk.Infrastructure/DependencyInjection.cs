@@ -8,6 +8,8 @@ using HelpDesk.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using HelpDesk.Application.Features.Tickets;
+using HelpDesk.Infrastructure.Features.Tickets;
 
 namespace HelpDesk.Infrastructure;
 
@@ -40,7 +42,8 @@ public static class DependencyInjection
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUserManagementService, UserManagementService>();
         services.AddScoped<IDepartmentService, DepartmentService>();
-
+        services.AddScoped<ITicketService, TicketService>();
+        
         return services;
     }
 }

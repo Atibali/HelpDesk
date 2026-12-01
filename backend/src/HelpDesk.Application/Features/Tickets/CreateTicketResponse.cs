@@ -1,0 +1,11 @@
+namespace HelpDesk.Application.Features.Tickets;
+
+public sealed record CreateTicketResponse(
+    int Id,
+    string TicketNumber,
+    string Title,
+    string Category,
+    string Priority,
+    string Status,
+    DateTime CreatedAtUtc
+);
