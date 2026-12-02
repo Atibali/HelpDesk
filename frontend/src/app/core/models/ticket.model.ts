@@ -34,3 +34,14 @@ export interface CreateTicketResponse {
   status: string;
   createdAtUtc: string;
 }
+
+export interface TicketAttachment {
+  id: number;
+  ticketId: number;
+  originalFileName: string;
+  contentType: string;
+  fileSizeBytes: number;
+  uploadedByUserId: number;
+  uploadedByName: string;
+  createdAtUtc: string;
+}

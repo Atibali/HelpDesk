@@ -42,6 +42,15 @@
           <span>Priority</span>
           <strong>{{ ticket.priority }}</strong>
         </div>
+
+        @if (attachmentWarning(); as warn) {
+          <div class="attachment-warn" role="alert">{{ warn }}</div>
+        }
+
+        <app-ticket-attachments
+          [ticketId]="ticket.id"
+          [initialAttachments]="uploadedAttachments()"
+        />
       </div>
     </div>
   }
@@ -218,6 +227,65 @@
             <p>Urgent issue affecting major operations.</p>
           </div>
         </div>
+      </div>
+
+      <!-- Attachments (Optional) -->
+      <div class="form-group">
+        <label for="ticketFiles">Attachments (Optional)</label>
+
+        <div
+          class="upload-dropzone"
+          [class.dragging]="isDragging()"
+          (dragover)="onDragOver($event)"
+          (dragleave)="onDragLeave($event)"
+          (drop)="onDrop($event)"
+        >
+          <input
+            #ticketFileInput
+            id="ticketFiles"
+            type="file"
+            multiple
+            accept=".pdf,.png,.jpg,.jpeg,.txt,.log,.docx,.xlsx"
+            (change)="onFileSelected($event)"
+            hidden
+          />
+          <p class="dropzone-text">
+            Drag &amp; drop screenshots or logs here, or
+            <button type="button" class="browse-link" (click)="ticketFileInput.click()">
+              choose files
+            </button>
+          </p>
+          <span class="dropzone-hint">
+            PDF, PNG, JPG, TXT, LOG, DOCX, XLSX • Max 10 MB per file (up to {{ maxFiles }} files)
+          </span>
+        </div>
+
+        @if (fileSelectionError(); as fileErr) {
+          <span class="field-error">{{ fileErr }}</span>
+        }
+
+        @if (selectedFiles().length > 0) {
+          <ul class="selected-files-list">
+            @for (file of selectedFiles(); track file.name + file.size; let i = $index) {
+              <li class="selected-file-item">
+                <div class="selected-file-meta">
+                  <span class="file-ext-pill">{{ getExt(file.name).replace('.', '').toUpperCase() || 'FILE' }}</span>
+                  <div>
+                    <div class="selected-file-name">{{ file.name }}</div>
+                    <div class="selected-file-size">{{ formatSize(file.size) }}</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="remove-file-btn"
+                  (click)="removeSelectedFile(i)"
+                >
+                  Remove
+                </button>
+              </li>
+            }
+          </ul>
+        }
       </div>
 
       <!-- Submit -->

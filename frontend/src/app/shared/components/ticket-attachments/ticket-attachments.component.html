@@ -1,0 +1,106 @@
+<section class="attachments-panel">
+  <div class="panel-header">
+    <div>
+      <h3>Attachments ({{ attachments().length }}/{{ maxFiles }})</h3>
+      <p>Allowed: PDF, PNG, JPG, TXT, LOG, DOCX, XLSX • Max 10 MB per file</p>
+    </div>
+  </div>
+
+  @if (errorMessage(); as err) {
+    <div class="error-box" role="alert">{{ err }}</div>
+  }
+
+  @if (canUpload && attachments().length < maxFiles) {
+    <div
+      class="dropzone"
+      [class.dragging]="isDragging()"
+      (dragover)="onDragOver($event)"
+      (dragleave)="onDragLeave($event)"
+      (drop)="onDrop($event)"
+    >
+      <input
+        #fileInput
+        type="file"
+        multiple
+        accept=".pdf,.png,.jpg,.jpeg,.txt,.log,.docx,.xlsx"
+        (change)="onFileInputChange($event)"
+        hidden
+      />
+      <p class="drop-title">Drop files here or <button type="button" class="browse-btn" (click)="fileInput.click()">browse</button></p>
+      <span class="drop-sub">Up to {{ maxFiles - attachments().length }} more file(s) allowed on this ticket</span>
+    </div>
+  }
+
+  @if (selectedFiles().length > 0) {
+    <div class="staged-section">
+      <div class="staged-header">
+        <span>Selected Files ({{ selectedFiles().length }})</span>
+        <button
+          type="button"
+          class="upload-btn"
+          [disabled]="uploading()"
+          (click)="uploadSelectedFiles()"
+        >
+          {{ uploading() ? 'Uploading...' : 'Upload Selected' }}
+        </button>
+      </div>
+
+      <ul class="file-list">
+        @for (file of selectedFiles(); track file.name + file.size; let i = $index) {
+          <li class="file-row staged">
+            <div class="file-info">
+              <span class="ext-badge">{{ getExt(file.name).replace('.', '').toUpperCase() || 'FILE' }}</span>
+              <div>
+                <div class="file-name">{{ file.name }}</div>
+                <div class="file-meta">{{ formatSize(file.size) }} • Ready to upload</div>
+              </div>
+            </div>
+            <button type="button" class="remove-btn" (click)="removeSelectedFile(i)">Remove</button>
+          </li>
+        }
+      </ul>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="state-text">Loading attachments...</div>
+  } @else if (attachments().length === 0) {
+    <div class="state-text">No files attached to this ticket yet.</div>
+  } @else {
+    <ul class="file-list">
+      @for (item of attachments(); track item.id) {
+        <li class="file-row">
+          <div class="file-info">
+            <span class="ext-badge">{{ getExt(item.originalFileName).replace('.', '').toUpperCase() || 'FILE' }}</span>
+            <div>
+              <div class="file-name">{{ item.originalFileName }}</div>
+              <div class="file-meta">
+                {{ formatSize(item.fileSizeBytes) }} • Uploaded by {{ item.uploadedByName }} • {{ item.createdAtUtc | date: 'short' }}
+              </div>
+            </div>
+          </div>
+          <div class="row-actions">
+            <button
+              type="button"
+              class="action-btn"
+              [disabled]="downloadingId() === item.id"
+              (click)="downloadFile(item)"
+            >
+              {{ downloadingId() === item.id ? 'Downloading...' : 'Download' }}
+            </button>
+            @if (canDelete) {
+              <button
+                type="button"
+                class="action-btn danger"
+                [disabled]="deletingId() === item.id"
+                (click)="deleteFile(item)"
+              >
+                {{ deletingId() === item.id ? 'Removing...' : 'Delete' }}
+              </button>
+            }
+          </div>
+        </li>
+      }
+    </ul>
+  }
+</section>

@@ -2,14 +2,15 @@ using HelpDesk.Application.Common.Interfaces;
 using HelpDesk.Application.Common.Options;
 using HelpDesk.Application.Features.Auth;
 using HelpDesk.Application.Features.Departments;
+using HelpDesk.Application.Features.Tickets;
 using HelpDesk.Application.Features.Users;
+using HelpDesk.Infrastructure.Features.Tickets;
 using HelpDesk.Infrastructure.Persistence;
 using HelpDesk.Infrastructure.Security;
+using HelpDesk.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using HelpDesk.Application.Features.Tickets;
-using HelpDesk.Infrastructure.Features.Tickets;
 
 namespace HelpDesk.Infrastructure;
 
@@ -37,12 +38,15 @@ public static class DependencyInjection
         services.AddScoped<IHelpDeskDbContext>(provider => provider.GetRequiredService<HelpDeskDbContext>());
 
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
+        services.Configure<StorageOptions>(configuration.GetSection(StorageOptions.SectionName));
         services.AddSingleton<IPasswordHasherService, PasswordHasherService>();
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
+        services.AddSingleton<IFileStorageService, LocalFileStorageService>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUserManagementService, UserManagementService>();
         services.AddScoped<IDepartmentService, DepartmentService>();
         services.AddScoped<ITicketService, TicketService>();
+        services.AddScoped<ITicketAttachmentService, TicketAttachmentService>();
         
         return services;
     }
