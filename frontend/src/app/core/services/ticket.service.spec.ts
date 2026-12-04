@@ -21,6 +21,47 @@ describe('TicketService', () => {
     httpMock.verify();
   });
 
+  it('should fetch tickets with filter, sort, and pagination params', () => {
+    service
+      .getTickets({
+        search: 'vpn',
+        status: 'Open',
+        priority: 'High',
+        sortBy: 'priority',
+        sortDir: 'desc',
+        page: 2,
+        pageSize: 20
+      })
+      .subscribe();
+
+    const req = httpMock.expectOne(
+      (r) =>
+        r.url === `${environment.apiBaseUrl}/tickets` &&
+        r.params.get('search') === 'vpn' &&
+        r.params.get('status') === 'Open' &&
+        r.params.get('priority') === 'High' &&
+        r.params.get('sortBy') === 'priority' &&
+        r.params.get('sortDir') === 'desc' &&
+        r.params.get('page') === '2' &&
+        r.params.get('pageSize') === '20'
+    );
+
+    expect(req.request.method).toBe('GET');
+    req.flush({
+      success: true,
+      message: 'ok',
+      data: { items: [], totalCount: 0, page: 2, pageSize: 20, totalPages: 0, hasPreviousPage: true, hasNextPage: false }
+    });
+  });
+
+  it('should fetch ticket detail by id', () => {
+    service.getTicketById(42).subscribe();
+
+    const req = httpMock.expectOne(`${environment.apiBaseUrl}/tickets/42`);
+    expect(req.request.method).toBe('GET');
+    req.flush({ success: true, message: 'ok', data: null });
+  });
+
   it('should upload attachments as multipart FormData', () => {
     const file = new File(['hello'], 'error.log', { type: 'text/plain' });
 

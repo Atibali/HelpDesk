@@ -45,3 +45,92 @@ export interface TicketAttachment {
   uploadedByName: string;
   createdAtUtc: string;
 }
+
+export interface TicketComment {
+  id: number;
+  authorUserId: number;
+  authorName: string;
+  authorRole: string;
+  commentText: string;
+  isInternalNote: boolean;
+  createdAtUtc: string;
+}
+
+export interface TicketListItem {
+  id: number;
+  ticketNumber: string;
+  title: string;
+  category: TicketCategory | string;
+  priority: TicketPriority | string;
+  status: TicketStatus | string;
+  reviewStatus: string;
+  departmentId: number;
+  departmentName: string;
+  createdByUserId: number;
+  createdByName: string;
+  assignedToUserId: number | null;
+  assignedToName: string | null;
+  isQueuedForAssignment: boolean;
+  attachmentCount: number;
+  commentCount: number;
+  createdAtUtc: string;
+  updatedAtUtc: string | null;
+}
+
+export interface TicketDetail {
+  id: number;
+  ticketNumber: string;
+  title: string;
+  description: string;
+  category: TicketCategory | string;
+  priority: TicketPriority | string;
+  status: TicketStatus | string;
+  reviewStatus: string;
+  departmentId: number;
+  departmentName: string;
+  createdByUserId: number;
+  createdByName: string;
+  assignedToUserId: number | null;
+  assignedToName: string | null;
+  assignedAtUtc: string | null;
+  isQueuedForAssignment: boolean;
+  queuedAtUtc: string | null;
+  resolutionNotes: string | null;
+  resolvedByName: string | null;
+  resolvedAtUtc: string | null;
+  closedByName: string | null;
+  closedAtUtc: string | null;
+  reopenedAtUtc: string | null;
+  reopenCount: number;
+  reviewedByName: string | null;
+  reviewedAtUtc: string | null;
+  reviewRemarks: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string | null;
+  canUploadAttachments: boolean;
+  canDeleteAttachments: boolean;
+  attachments: TicketAttachment[];
+  comments: TicketComment[];
+}
+
+export interface TicketFilter {
+  search?: string;
+  status?: TicketStatus | '' | null;
+  category?: TicketCategory | '' | null;
+  priority?: TicketPriority | '' | null;
+  departmentId?: number | null;
+  sortBy?: string;
+  sortDir?: 'asc' | 'desc';
+  page?: number;
+  pageSize?: number;
+}
+
+export interface PagedResult<T> {
+  items: T[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  hasPreviousPage: boolean;
+  hasNextPage: boolean;
+}

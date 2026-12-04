@@ -1,0 +1,182 @@
+<div class="tickets-page">
+  <header class="page-header">
+    <div>
+      <h1>{{ pageHeading().title }}</h1>
+      <p>{{ pageHeading().subtitle }}</p>
+    </div>
+
+    @if (isEmployee()) {
+      <a class="btn-primary" routerLink="/tickets/new">+ Raise New Ticket</a>
+    }
+  </header>
+
+  <section class="panel">
+    <div class="filter-bar">
+      <input
+        type="search"
+        class="search-input"
+        placeholder="Search ticket #, title, or description..."
+        [(ngModel)]="search"
+        (keyup.enter)="applyFilters()"
+      />
+
+      <select [(ngModel)]="selectedStatus" (change)="applyFilters()" aria-label="Filter by status">
+        <option value="">All Statuses</option>
+        @for (status of statuses; track status) {
+          <option [value]="status">{{ formatStatusLabel(status) }}</option>
+        }
+      </select>
+
+      <select [(ngModel)]="selectedCategory" (change)="applyFilters()" aria-label="Filter by category">
+        <option value="">All Categories</option>
+        @for (cat of categories; track cat) {
+          <option [value]="cat">{{ cat }}</option>
+        }
+      </select>
+
+      <select [(ngModel)]="selectedPriority" (change)="applyFilters()" aria-label="Filter by priority">
+        <option value="">All Priorities</option>
+        @for (priority of priorities; track priority) {
+          <option [value]="priority">{{ priority }}</option>
+        }
+      </select>
+
+      <select [(ngModel)]="sortOption" (change)="applyFilters()" aria-label="Sort tickets">
+        <option value="createdAt:desc">Newest First</option>
+        <option value="createdAt:asc">Oldest First</option>
+        <option value="priority:desc">Highest Priority</option>
+        <option value="updatedAt:desc">Recently Updated</option>
+      </select>
+
+      <button type="button" class="btn-secondary" (click)="applyFilters()">Search</button>
+      <button type="button" class="btn-ghost" (click)="resetFilters()">Reset</button>
+    </div>
+
+    @if (loading()) {
+      <div class="state-panel">
+        <div class="spinner" aria-hidden="true"></div>
+        <span>Loading tickets...</span>
+      </div>
+    } @else if (errorMessage(); as err) {
+      <div class="state-panel error" role="alert">
+        <p>{{ err }}</p>
+        <button type="button" class="btn-secondary" (click)="loadTickets()">Retry</button>
+      </div>
+    } @else if (tickets().length === 0) {
+      <div class="state-panel empty">
+        <h3>No tickets found</h3>
+        <p>Try adjusting your search or filter criteria.</p>
+        @if (isEmployee()) {
+          <a class="btn-primary" routerLink="/tickets/new">Raise Your First Ticket</a>
+        }
+      </div>
+    } @else {
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Ticket</th>
+              <th>Subject</th>
+              <th>Priority</th>
+              <th>Status</th>
+              <th>Requester</th>
+              <th>Assigned To</th>
+              <th>Created</th>
+              <th class="actions-col"></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (ticket of tickets(); track ticket.id) {
+              <tr>
+                <td>
+                  <a class="ticket-number" [routerLink]="['/tickets', ticket.id]">
+                    {{ ticket.ticketNumber }}
+                  </a>
+                </td>
+                <td>
+                  <a class="ticket-title" [routerLink]="['/tickets', ticket.id]">
+                    {{ ticket.title }}
+                  </a>
+                  <div class="ticket-meta">
+                    <span>{{ ticket.category }}</span>
+                    @if (ticket.attachmentCount > 0) {
+                      <span>• {{ ticket.attachmentCount }} attachment(s)</span>
+                    }
+                  </div>
+                </td>
+                <td>
+                  <span class="priority-pill" [attr.data-priority]="ticket.priority">
+                    {{ ticket.priority }}
+                  </span>
+                </td>
+                <td>
+                  <span class="status-pill" [attr.data-status]="ticket.status">
+                    {{ formatStatusLabel(ticket.status) }}
+                  </span>
+                </td>
+                <td>
+                  <div class="primary-cell">{{ ticket.createdByName }}</div>
+                  <div class="secondary-cell">{{ ticket.departmentName }}</div>
+                </td>
+                <td>
+                  @if (ticket.assignedToName) {
+                    <span>{{ ticket.assignedToName }}</span>
+                  } @else if (ticket.isQueuedForAssignment) {
+                    <span class="muted">Queued</span>
+                  } @else {
+                    <span class="muted">Unassigned</span>
+                  }
+                </td>
+                <td>{{ ticket.createdAtUtc | date: 'mediumDate' }}</td>
+                <td class="actions-col">
+                  <a class="view-link" [routerLink]="['/tickets', ticket.id]">Details →</a>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      @if (pagedResult(); as pageData) {
+        <footer class="pagination-bar">
+          <div class="page-summary">
+            Showing {{ rangeStart() }}–{{ rangeEnd() }} of {{ pageData.totalCount }} ticket(s)
+          </div>
+
+          <div class="page-controls">
+            <label class="page-size">
+              <span>Per page</span>
+              <select [(ngModel)]="pageSize" (change)="onPageSizeChange()">
+                <option [ngValue]="10">10</option>
+                <option [ngValue]="20">20</option>
+                <option [ngValue]="50">50</option>
+              </select>
+            </label>
+
+            <button
+              type="button"
+              class="btn-secondary"
+              [disabled]="!pageData.hasPreviousPage"
+              (click)="goToPage(page - 1)"
+            >
+              Previous
+            </button>
+
+            <span class="page-indicator">
+              Page {{ pageData.page }} of {{ pageData.totalPages || 1 }}
+            </span>
+
+            <button
+              type="button"
+              class="btn-secondary"
+              [disabled]="!pageData.hasNextPage"
+              (click)="goToPage(page + 1)"
+            >
+              Next
+            </button>
+          </div>
+        </footer>
+      }
+    }
+  </section>
+</div>

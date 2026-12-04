@@ -463,6 +463,22 @@
   }
 }
 
+.success-actions {
+  margin-top: 1rem;
+}
+
+.view-ticket-link {
+  display: inline-block;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #166534;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
 .error-banner {
   display: flex;
   align-items: center;

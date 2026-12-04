@@ -4,21 +4,22 @@ import { UserManagementComponent } from './features/admin/user-management/user-m
 import { LoginComponent } from './features/auth/login/login.component';
 import { HomeComponent } from './features/home/home.component';
 import { OverviewComponent } from './features/overview/overview.component';
-import { ComingSoonComponent } from './features/placeholder/coming-soon.component';
 import { TeamDirectoryComponent } from './features/team/team-directory.component';
-import { MainLayoutComponent } from './shared/layout/main-layout/main-layout.component';
 import { CreateTicketComponent } from './features/tickets/create-ticket/create-ticket.component';
+import { TicketDetailComponent } from './features/tickets/ticket-detail/ticket-detail.component';
+import { TicketListComponent } from './features/tickets/ticket-list/ticket-list.component';
+import { MainLayoutComponent } from './shared/layout/main-layout/main-layout.component';
 
 export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    component: HomeComponent,
+    component: HomeComponent
   },
   {
     path: 'login',
     component: LoginComponent,
-    canActivate: [guestGuard],
+    canActivate: [guestGuard]
   },
   {
     path: '',
@@ -27,35 +28,26 @@ export const routes: Routes = [
     children: [
       { path: 'dashboard', component: OverviewComponent },
       { path: 'overview', redirectTo: 'dashboard', pathMatch: 'full' },
-      {
-        path: 'tickets',
-        component: ComingSoonComponent,
-        data: {
-          title: 'Tickets',
-          description: 'View, filter, and track your department and assigned IT support requests.',
-        },
-      },
-      {
-        path: 'tickets/new',
-        component: CreateTicketComponent,
-      },
+      { path: 'tickets', component: TicketListComponent },
+      { path: 'tickets/new', component: CreateTicketComponent },
+      { path: 'tickets/:id', component: TicketDetailComponent },
       {
         path: 'team',
         component: TeamDirectoryComponent,
         canActivate: [roleGuard],
         data: {
-          roles: ['ReportingHead', 'Admin'],
-        },
+          roles: ['ReportingHead', 'Admin']
+        }
       },
       {
         path: 'admin',
         component: UserManagementComponent,
         canActivate: [roleGuard],
         data: {
-          roles: ['Admin'],
-        },
-      },
-    ],
+          roles: ['Admin']
+        }
+      }
+    ]
   },
-  { path: '**', redirectTo: '' },
+  { path: '**', redirectTo: '' }
 ];

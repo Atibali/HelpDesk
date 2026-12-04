@@ -51,6 +51,12 @@
           [ticketId]="ticket.id"
           [initialAttachments]="uploadedAttachments()"
         />
+
+        <div class="success-actions">
+          <a class="view-ticket-link" [routerLink]="['/tickets', ticket.id]">
+            View Ticket Details →
+          </a>
+        </div>
       </div>
     </div>
   }

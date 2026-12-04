@@ -1,0 +1,150 @@
+<div class="detail-page">
+  <div class="top-nav">
+    <a class="back-link" routerLink="/tickets">← Back to Tickets</a>
+  </div>
+
+  @if (loading()) {
+    <div class="state-card">
+      <div class="spinner" aria-hidden="true"></div>
+      <span>Loading ticket details...</span>
+    </div>
+  } @else if (errorMessage(); as err) {
+    <div class="state-card error" role="alert">
+      <h2>Unable to open ticket</h2>
+      <p>{{ err }}</p>
+      <div class="state-actions">
+        <a class="btn-secondary" routerLink="/tickets">Back to Tickets</a>
+        <button type="button" class="btn-primary" (click)="loadTicket()">Retry</button>
+      </div>
+    </div>
+  } @else if (ticket(); as t) {
+    <header class="ticket-header-card">
+      <div class="header-badges">
+        <span class="ticket-code">{{ t.ticketNumber }}</span>
+        <span class="status-pill" [attr.data-status]="t.status">{{ formatStatusLabel(t.status) }}</span>
+        <span class="priority-pill" [attr.data-priority]="t.priority">{{ t.priority }} Priority</span>
+        <span class="meta-chip">{{ t.category }}</span>
+      </div>
+
+      <h1>{{ t.title }}</h1>
+      <p class="header-sub">
+        Opened by <strong>{{ t.createdByName }}</strong> ({{ t.departmentName }}) on
+        {{ t.createdAtUtc | date: 'medium' }}
+      </p>
+    </header>
+
+    <div class="detail-grid">
+      <div class="main-column">
+        <section class="card">
+          <h2>Issue Description</h2>
+          <p class="description-body">{{ t.description }}</p>
+
+          <app-ticket-attachments
+            [ticketId]="t.id"
+            [initialAttachments]="t.attachments"
+            [canUpload]="t.canUploadAttachments"
+            [canDelete]="t.canDeleteAttachments"
+          />
+        </section>
+
+        @if (t.resolutionNotes) {
+          <section class="card resolution-card">
+            <h2>Resolution Notes</h2>
+            <p class="description-body">{{ t.resolutionNotes }}</p>
+          </section>
+        }
+
+        <section class="card">
+          <h2>Comments &amp; Updates ({{ t.comments.length }})</h2>
+          @if (t.comments.length === 0) {
+            <p class="empty-note">No updates or comments posted yet.</p>
+          } @else {
+            <ul class="comment-list">
+              @for (comment of t.comments; track comment.id) {
+                <li class="comment-item" [class.internal]="comment.isInternalNote">
+                  <div class="comment-head">
+                    <div>
+                      <strong>{{ comment.authorName }}</strong>
+                      <span class="comment-role">{{ comment.authorRole }}</span>
+                      @if (comment.isInternalNote) {
+                        <span class="internal-tag">Internal Note</span>
+                      }
+                    </div>
+                    <span class="comment-date">{{ comment.createdAtUtc | date: 'short' }}</span>
+                  </div>
+                  <p class="comment-text">{{ comment.commentText }}</p>
+                </li>
+              }
+            </ul>
+          }
+        </section>
+      </div>
+
+      <aside class="side-column">
+        <section class="card">
+          <h2>Ticket Metadata</h2>
+          <dl class="meta-list">
+            <div>
+              <dt>Status</dt>
+              <dd>{{ formatStatusLabel(t.status) }}</dd>
+            </div>
+            <div>
+              <dt>Assigned To</dt>
+              <dd>
+                @if (t.assignedToName) {
+                  {{ t.assignedToName }}
+                } @else if (t.isQueuedForAssignment) {
+                  Queued for assignment
+                } @else {
+                  Unassigned
+                }
+              </dd>
+            </div>
+            <div>
+              <dt>Department</dt>
+              <dd>{{ t.departmentName }}</dd>
+            </div>
+            <div>
+              <dt>Department Review</dt>
+              <dd>{{ t.reviewStatus }}</dd>
+            </div>
+            <div>
+              <dt>Created</dt>
+              <dd>{{ t.createdAtUtc | date: 'medium' }}</dd>
+            </div>
+            @if (t.updatedAtUtc) {
+              <div>
+                <dt>Last Updated</dt>
+                <dd>{{ t.updatedAtUtc | date: 'medium' }}</dd>
+              </div>
+            }
+            @if (t.resolvedAtUtc) {
+              <div>
+                <dt>Resolved</dt>
+                <dd>{{ t.resolvedAtUtc | date: 'medium' }} @if (t.resolvedByName) { ({{ t.resolvedByName }}) }</dd>
+              </div>
+            }
+            @if (t.closedAtUtc) {
+              <div>
+                <dt>Closed</dt>
+                <dd>{{ t.closedAtUtc | date: 'medium' }} @if (t.closedByName) { ({{ t.closedByName }}) }</dd>
+              </div>
+            }
+            @if (t.reopenCount > 0) {
+              <div>
+                <dt>Reopened</dt>
+                <dd>{{ t.reopenCount }} time(s)</dd>
+              </div>
+            }
+            @if (t.reviewRemarks) {
+              <div>
+                <dt>Review Remarks</dt>
+                <dd>{{ t.reviewRemarks }}</dd>
+              </div>
+            }
+          </dl>
+        </section>
+      </aside>
+    </div>
+  }
+</div>
