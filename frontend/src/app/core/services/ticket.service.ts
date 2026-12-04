@@ -4,13 +4,20 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../models/api-response.model';
 import {
+  AddCommentRequest,
+  ChangeTicketStatusRequest,
+  CloseTicketRequest,
   CreateTicketRequest,
   CreateTicketResponse,
   PagedResult,
+  ReopenTicketRequest,
+  ResolveTicketRequest,
   TicketAttachment,
+  TicketComment,
   TicketDetail,
   TicketFilter,
-  TicketListItem
+  TicketListItem,
+  UpdateTicketRequest
 } from '../models/ticket.model';
 
 @Injectable({
@@ -60,6 +67,30 @@ export class TicketService {
 
   createTicket(request: CreateTicketRequest): Observable<ApiResponse<CreateTicketResponse>> {
     return this.http.post<ApiResponse<CreateTicketResponse>>(this.ticketsUrl, request);
+  }
+
+  updateTicket(ticketId: number, request: UpdateTicketRequest): Observable<ApiResponse<TicketDetail>> {
+    return this.http.put<ApiResponse<TicketDetail>>(`${this.ticketsUrl}/${ticketId}`, request);
+  }
+
+  changeStatus(ticketId: number, request: ChangeTicketStatusRequest): Observable<ApiResponse<TicketDetail>> {
+    return this.http.patch<ApiResponse<TicketDetail>>(`${this.ticketsUrl}/${ticketId}/status`, request);
+  }
+
+  resolveTicket(ticketId: number, request: ResolveTicketRequest): Observable<ApiResponse<TicketDetail>> {
+    return this.http.post<ApiResponse<TicketDetail>>(`${this.ticketsUrl}/${ticketId}/resolve`, request);
+  }
+
+  reopenTicket(ticketId: number, request: ReopenTicketRequest): Observable<ApiResponse<TicketDetail>> {
+    return this.http.post<ApiResponse<TicketDetail>>(`${this.ticketsUrl}/${ticketId}/reopen`, request);
+  }
+
+  closeTicket(ticketId: number, request: CloseTicketRequest = {}): Observable<ApiResponse<TicketDetail>> {
+    return this.http.post<ApiResponse<TicketDetail>>(`${this.ticketsUrl}/${ticketId}/close`, request);
+  }
+
+  addComment(ticketId: number, request: AddCommentRequest): Observable<ApiResponse<TicketComment>> {
+    return this.http.post<ApiResponse<TicketComment>>(`${this.ticketsUrl}/${ticketId}/comments`, request);
   }
 
   getAttachments(ticketId: number): Observable<ApiResponse<TicketAttachment[]>> {

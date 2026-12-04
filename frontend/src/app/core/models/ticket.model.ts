@@ -77,6 +77,16 @@ export interface TicketListItem {
   updatedAtUtc: string | null;
 }
 
+export interface TicketAvailableActions {
+  canUpdateDetails: boolean;
+  canStartWork: boolean;
+  canResolve: boolean;
+  canReopen: boolean;
+  canClose: boolean;
+  canComment: boolean;
+  canPostInternalNote: boolean;
+}
+
 export interface TicketDetail {
   id: number;
   ticketNumber: string;
@@ -109,8 +119,38 @@ export interface TicketDetail {
   updatedAtUtc: string | null;
   canUploadAttachments: boolean;
   canDeleteAttachments: boolean;
+  availableActions: TicketAvailableActions;
   attachments: TicketAttachment[];
   comments: TicketComment[];
+}
+
+export interface UpdateTicketRequest {
+  title: string;
+  description: string;
+  category: TicketCategory;
+  priority: TicketPriority;
+}
+
+export interface ChangeTicketStatusRequest {
+  targetStatus: TicketStatus;
+  note?: string | null;
+}
+
+export interface ResolveTicketRequest {
+  resolutionNotes: string;
+}
+
+export interface ReopenTicketRequest {
+  reason: string;
+}
+
+export interface CloseTicketRequest {
+  remarks?: string | null;
+}
+
+export interface AddCommentRequest {
+  commentText: string;
+  isInternalNote: boolean;
 }
 
 export interface TicketFilter {

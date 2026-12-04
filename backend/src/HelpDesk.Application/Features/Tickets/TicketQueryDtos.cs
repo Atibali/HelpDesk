@@ -76,5 +76,6 @@ public sealed record TicketDetailDto(
     DateTime? UpdatedAtUtc,
     bool CanUploadAttachments,
     bool CanDeleteAttachments,
+    TicketAvailableActionsDto AvailableActions,
     IReadOnlyList<TicketAttachmentDto> Attachments,
     IReadOnlyList<TicketCommentDto> Comments);

@@ -32,27 +32,99 @@ public sealed class TicketsController(ITicketService ticketService) : Controller
         return this.ToActionResult(result);
     }
 
-    /// <summary>
-    /// Creates a new IT support ticket for the authenticated employee.
-    /// </summary>
     [HttpPost]
     [ProducesResponseType(typeof(ApiResponse<CreateTicketResponse>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> Create(
         [FromBody] CreateTicketRequest request,
         CancellationToken cancellationToken)
     {
-        var currentUser = this.GetCurrentUser();
+        var result = await ticketService.CreateTicketAsync(request, this.GetCurrentUser(), cancellationToken);
+        return this.ToActionResult(result, StatusCodes.Status201Created);
+    }
 
-        var result = await ticketService.CreateTicketAsync(
-            request,
-            currentUser,
-            cancellationToken);
+    [HttpPut("{id:int}")]
+    [ProducesResponseType(typeof(ApiResponse<TicketDetailDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Update(
+        int id,
+        [FromBody] UpdateTicketRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await ticketService.UpdateTicketAsync(id, request, this.GetCurrentUser(), cancellationToken);
+        return this.ToActionResult(result);
+    }
 
-        return this.ToActionResult(
-            result,
-            StatusCodes.Status201Created);
+    [HttpPatch("{id:int}/status")]
+    [ProducesResponseType(typeof(ApiResponse<TicketDetailDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ChangeStatus(
+        int id,
+        [FromBody] ChangeTicketStatusRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await ticketService.ChangeStatusAsync(id, request, this.GetCurrentUser(), cancellationToken);
+        return this.ToActionResult(result);
+    }
+
+    [HttpPost("{id:int}/resolve")]
+    [ProducesResponseType(typeof(ApiResponse<TicketDetailDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Resolve(
+        int id,
+        [FromBody] ResolveTicketRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await ticketService.ResolveTicketAsync(id, request, this.GetCurrentUser(), cancellationToken);
+        return this.ToActionResult(result);
+    }
+
+    [HttpPost("{id:int}/reopen")]
+    [ProducesResponseType(typeof(ApiResponse<TicketDetailDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Reopen(
+        int id,
+        [FromBody] ReopenTicketRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await ticketService.ReopenTicketAsync(id, request, this.GetCurrentUser(), cancellationToken);
+        return this.ToActionResult(result);
+    }
+
+    [HttpPost("{id:int}/close")]
+    [ProducesResponseType(typeof(ApiResponse<TicketDetailDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Close(
+        int id,
+        [FromBody] CloseTicketRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await ticketService.CloseTicketAsync(id, request, this.GetCurrentUser(), cancellationToken);
+        return this.ToActionResult(result);
+    }
+
+    [HttpPost("{id:int}/comments")]
+    [ProducesResponseType(typeof(ApiResponse<TicketCommentDto>), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> AddComment(
+        int id,
+        [FromBody] AddCommentRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await ticketService.AddCommentAsync(id, request, this.GetCurrentUser(), cancellationToken);
+        return this.ToActionResult(result, StatusCodes.Status201Created);
     }
 }

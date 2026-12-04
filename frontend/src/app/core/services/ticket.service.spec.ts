@@ -91,4 +91,41 @@ describe('TicketService', () => {
     expect(req.request.method).toBe('DELETE');
     req.flush({ success: true, message: 'Deleted', data: null });
   });
+
+  it('should call workflow endpoints for update, status, resolve, reopen, close, and comment', () => {
+    service.updateTicket(10, {
+      title: 'Updated title',
+      description: 'Updated description text',
+      category: 'Software',
+      priority: 'High'
+    }).subscribe();
+    const putReq = httpMock.expectOne(`${environment.apiBaseUrl}/tickets/10`);
+    expect(putReq.request.method).toBe('PUT');
+    putReq.flush({ success: true, message: 'ok', data: null });
+
+    service.changeStatus(10, { targetStatus: 'InProgress' }).subscribe();
+    const patchReq = httpMock.expectOne(`${environment.apiBaseUrl}/tickets/10/status`);
+    expect(patchReq.request.method).toBe('PATCH');
+    patchReq.flush({ success: true, message: 'ok', data: null });
+
+    service.resolveTicket(10, { resolutionNotes: 'Fixed issue.' }).subscribe();
+    const resolveReq = httpMock.expectOne(`${environment.apiBaseUrl}/tickets/10/resolve`);
+    expect(resolveReq.request.method).toBe('POST');
+    resolveReq.flush({ success: true, message: 'ok', data: null });
+
+    service.reopenTicket(10, { reason: 'Still occurring.' }).subscribe();
+    const reopenReq = httpMock.expectOne(`${environment.apiBaseUrl}/tickets/10/reopen`);
+    expect(reopenReq.request.method).toBe('POST');
+    reopenReq.flush({ success: true, message: 'ok', data: null });
+
+    service.closeTicket(10, { remarks: 'Done' }).subscribe();
+    const closeReq = httpMock.expectOne(`${environment.apiBaseUrl}/tickets/10/close`);
+    expect(closeReq.request.method).toBe('POST');
+    closeReq.flush({ success: true, message: 'ok', data: null });
+
+    service.addComment(10, { commentText: 'Note', isInternalNote: false }).subscribe();
+    const commentReq = httpMock.expectOne(`${environment.apiBaseUrl}/tickets/10/comments`);
+    expect(commentReq.request.method).toBe('POST');
+    commentReq.flush({ success: true, message: 'ok', data: null });
+  });
 });

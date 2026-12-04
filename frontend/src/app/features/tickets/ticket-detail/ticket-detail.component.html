@@ -19,18 +19,155 @@
     </div>
   } @else if (ticket(); as t) {
     <header class="ticket-header-card">
-      <div class="header-badges">
-        <span class="ticket-code">{{ t.ticketNumber }}</span>
-        <span class="status-pill" [attr.data-status]="t.status">{{ formatStatusLabel(t.status) }}</span>
-        <span class="priority-pill" [attr.data-priority]="t.priority">{{ t.priority }} Priority</span>
-        <span class="meta-chip">{{ t.category }}</span>
+      <div class="header-top">
+        <div>
+          <div class="header-badges">
+            <span class="ticket-code">{{ t.ticketNumber }}</span>
+            <span class="status-pill" [attr.data-status]="t.status">{{ formatStatusLabel(t.status) }}</span>
+            <span class="priority-pill" [attr.data-priority]="t.priority">{{ t.priority }} Priority</span>
+            <span class="meta-chip">{{ t.category }}</span>
+          </div>
+          <h1>{{ t.title }}</h1>
+          <p class="header-sub">
+            Opened by <strong>{{ t.createdByName }}</strong> ({{ t.departmentName }}) on
+            {{ t.createdAtUtc | date: 'medium' }}
+          </p>
+        </div>
+
+        <div class="workflow-actions">
+          @if (t.availableActions.canUpdateDetails) {
+            <button type="button" class="btn-secondary" [disabled]="working()" (click)="openPanel('edit')">
+              Edit
+            </button>
+          }
+          @if (t.availableActions.canStartWork) {
+            <button type="button" class="btn-primary" [disabled]="working()" (click)="startWork()">
+              Start Work
+            </button>
+          }
+          @if (t.availableActions.canResolve) {
+            <button type="button" class="btn-success" [disabled]="working()" (click)="openPanel('resolve')">
+              Resolve
+            </button>
+          }
+          @if (t.availableActions.canReopen) {
+            <button type="button" class="btn-warn" [disabled]="working()" (click)="openPanel('reopen')">
+              Reopen
+            </button>
+          }
+          @if (t.availableActions.canClose) {
+            <button type="button" class="btn-secondary" [disabled]="working()" (click)="openPanel('close')">
+              Close
+            </button>
+          }
+        </div>
       </div>
 
-      <h1>{{ t.title }}</h1>
-      <p class="header-sub">
-        Opened by <strong>{{ t.createdByName }}</strong> ({{ t.departmentName }}) on
-        {{ t.createdAtUtc | date: 'medium' }}
-      </p>
+      @if (actionSuccess(); as ok) {
+        <div class="banner banner-success" role="status">{{ ok }}</div>
+      }
+      @if (actionError(); as err) {
+        <div class="banner banner-error" role="alert">{{ err }}</div>
+      }
+
+      @if (activePanel() === 'edit') {
+        <form [formGroup]="editForm" (ngSubmit)="submitEdit()" class="inline-panel">
+          <h3>Update Ticket Details</h3>
+          <div class="field">
+            <label for="editTitle">Title</label>
+            <input id="editTitle" type="text" formControlName="title" maxlength="200" />
+          </div>
+          <div class="field">
+            <label for="editDesc">Description</label>
+            <textarea id="editDesc" rows="4" formControlName="description" maxlength="4000"></textarea>
+          </div>
+          <div class="panel-row">
+            <div class="field">
+              <label for="editCat">Category</label>
+              <select id="editCat" formControlName="category">
+                @for (c of categories; track c) {
+                  <option [value]="c">{{ c }}</option>
+                }
+              </select>
+            </div>
+            <div class="field">
+              <label for="editPri">Priority</label>
+              <select id="editPri" formControlName="priority">
+                @for (p of priorities; track p) {
+                  <option [value]="p">{{ p }}</option>
+                }
+              </select>
+            </div>
+          </div>
+          <div class="panel-actions">
+            <button type="button" class="btn-secondary" (click)="openPanel('none')">Cancel</button>
+            <button type="submit" class="btn-primary" [disabled]="working()">Save Changes</button>
+          </div>
+        </form>
+      }
+
+      @if (activePanel() === 'resolve') {
+        <div class="inline-panel">
+          <h3>Resolve Ticket</h3>
+          <div class="field">
+            <label for="resNotes">Resolution Notes *</label>
+            <textarea
+              id="resNotes"
+              rows="3"
+              [(ngModel)]="resolutionNotes"
+              placeholder="Summarize the root cause and fix applied..."
+            ></textarea>
+          </div>
+          <div class="panel-actions">
+            <button type="button" class="btn-secondary" (click)="openPanel('none')">Cancel</button>
+            <button type="button" class="btn-success" [disabled]="working()" (click)="submitResolve()">
+              Confirm Resolve
+            </button>
+          </div>
+        </div>
+      }
+
+      @if (activePanel() === 'reopen') {
+        <div class="inline-panel">
+          <h3>Reopen Ticket</h3>
+          <div class="field">
+            <label for="reopenReason">Reason *</label>
+            <textarea
+              id="reopenReason"
+              rows="3"
+              [(ngModel)]="reopenReason"
+              placeholder="Describe why the issue needs further attention..."
+            ></textarea>
+          </div>
+          <div class="panel-actions">
+            <button type="button" class="btn-secondary" (click)="openPanel('none')">Cancel</button>
+            <button type="button" class="btn-warn" [disabled]="working()" (click)="submitReopen()">
+              Confirm Reopen
+            </button>
+          </div>
+        </div>
+      }
+
+      @if (activePanel() === 'close') {
+        <div class="inline-panel">
+          <h3>Close Ticket</h3>
+          <div class="field">
+            <label for="closeRemarks">Closing Remarks (Optional)</label>
+            <input
+              id="closeRemarks"
+              type="text"
+              [(ngModel)]="closeRemarks"
+              placeholder="Optional closure note..."
+            />
+          </div>
+          <div class="panel-actions">
+            <button type="button" class="btn-secondary" (click)="openPanel('none')">Cancel</button>
+            <button type="button" class="btn-primary" [disabled]="working()" (click)="submitClose()">
+              Confirm Close
+            </button>
+          </div>
+        </div>
+      }
     </header>
 
     <div class="detail-grid">
@@ -76,6 +213,29 @@
                 </li>
               }
             </ul>
+          }
+
+          @if (t.availableActions.canComment) {
+            <div class="comment-form">
+              <textarea
+                rows="3"
+                [(ngModel)]="commentText"
+                placeholder="Write a comment or status update..."
+              ></textarea>
+              <div class="comment-footer">
+                @if (t.availableActions.canPostInternalNote) {
+                  <label class="internal-check">
+                    <input type="checkbox" [(ngModel)]="isInternalNote" />
+                    <span>Internal note (hidden from employee)</span>
+                  </label>
+                } @else {
+                  <span></span>
+                }
+                <button type="button" class="btn-primary" [disabled]="working()" (click)="submitComment()">
+                  Post Comment
+                </button>
+              </div>
+            </div>
           }
         </section>
       </div>

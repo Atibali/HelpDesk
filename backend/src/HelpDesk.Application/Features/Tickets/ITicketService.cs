@@ -18,4 +18,40 @@ public interface ITicketService
         int ticketId,
         CurrentUserContext currentUser,
         CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<TicketDetailDto>> UpdateTicketAsync(
+        int ticketId,
+        UpdateTicketRequest request,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<TicketDetailDto>> ChangeStatusAsync(
+        int ticketId,
+        ChangeTicketStatusRequest request,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<TicketDetailDto>> ResolveTicketAsync(
+        int ticketId,
+        ResolveTicketRequest request,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<TicketDetailDto>> ReopenTicketAsync(
+        int ticketId,
+        ReopenTicketRequest request,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<TicketDetailDto>> CloseTicketAsync(
+        int ticketId,
+        CloseTicketRequest request,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<TicketCommentDto>> AddCommentAsync(
+        int ticketId,
+        AddCommentRequest request,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default);
 }

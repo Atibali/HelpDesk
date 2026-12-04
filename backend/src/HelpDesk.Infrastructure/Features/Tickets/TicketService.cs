@@ -17,48 +17,25 @@ public sealed class TicketService(
         CurrentUserContext currentUser,
         CancellationToken cancellationToken = default)
     {
-        if (!string.Equals(
-                currentUser.Role,
-                nameof(UserRole.Employee),
-                StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(currentUser.Role, nameof(UserRole.Employee), StringComparison.OrdinalIgnoreCase))
         {
-            return ServiceResult<CreateTicketResponse>.Fail(
-                "Only employees can create tickets.",
-                ServiceErrorType.Forbidden);
+            return ServiceResult<CreateTicketResponse>.Fail("Only employees can create tickets.", ServiceErrorType.Forbidden);
         }
 
         if (!Enum.IsDefined(request.Category))
-        {
             return ServiceResult<CreateTicketResponse>.Fail("Invalid ticket category.");
-        }
 
         if (!Enum.IsDefined(request.Priority))
-        {
             return ServiceResult<CreateTicketResponse>.Fail("Invalid ticket priority.");
-        }
 
         var title = request.Title?.Trim();
         var description = request.Description?.Trim();
 
-        if (string.IsNullOrWhiteSpace(title) || title.Length < 3)
-        {
-            return ServiceResult<CreateTicketResponse>.Fail("Title must contain at least 3 characters.");
-        }
+        if (string.IsNullOrWhiteSpace(title) || title.Length < 3 || title.Length > 200)
+            return ServiceResult<CreateTicketResponse>.Fail("Title must be between 3 and 200 characters.");
 
-        if (title.Length > 200)
-        {
-            return ServiceResult<CreateTicketResponse>.Fail("Title cannot exceed 200 characters.");
-        }
-
-        if (string.IsNullOrWhiteSpace(description) || description.Length < 10)
-        {
-            return ServiceResult<CreateTicketResponse>.Fail("Description must contain at least 10 characters.");
-        }
-
-        if (description.Length > 4000)
-        {
-            return ServiceResult<CreateTicketResponse>.Fail("Description cannot exceed 4000 characters.");
-        }
+        if (string.IsNullOrWhiteSpace(description) || description.Length < 10 || description.Length > 4000)
+            return ServiceResult<CreateTicketResponse>.Fail("Description must be between 10 and 4000 characters.");
 
         var employee = await dbContext.Users
             .Include(u => u.Department)
@@ -66,25 +43,13 @@ public sealed class TicketService(
             .FirstOrDefaultAsync(u => u.Id == currentUser.UserId, cancellationToken);
 
         if (employee is null || !employee.IsActive)
-        {
-            return ServiceResult<CreateTicketResponse>.Fail(
-                "Authenticated employee was not found or is inactive.",
-                ServiceErrorType.Forbidden);
-        }
+            return ServiceResult<CreateTicketResponse>.Fail("Authenticated employee was not found or is inactive.", ServiceErrorType.Forbidden);
 
         if (!employee.DepartmentId.HasValue || employee.Department is null)
-        {
-            return ServiceResult<CreateTicketResponse>.Fail(
-                "Your account is not assigned to a department. Please contact the administrator.",
-                ServiceErrorType.Validation);
-        }
+            return ServiceResult<CreateTicketResponse>.Fail("Your account is not assigned to a department. Please contact the administrator.");
 
         if (!employee.Department.IsActive)
-        {
-            return ServiceResult<CreateTicketResponse>.Fail(
-                "Your department is inactive. Please contact the administrator.",
-                ServiceErrorType.Validation);
-        }
+            return ServiceResult<CreateTicketResponse>.Fail("Your department is inactive. Please contact the administrator.");
 
         var sequenceValues = await sqlDbContext.Database
             .SqlQueryRaw<int>("SELECT NEXT VALUE FOR dbo.TicketNumberSeq AS [Value]")
@@ -110,7 +75,6 @@ public sealed class TicketService(
         };
 
         dbContext.Tickets.Add(ticket);
-
         dbContext.TicketAuditLogs.Add(new TicketAuditLog
         {
             Ticket = ticket,
@@ -120,22 +84,21 @@ public sealed class TicketService(
             ActorRole = employee.Role.Name,
             ActionType = AuditActionType.Created,
             Notes = "Ticket created by employee.",
-            IsRestricted = false,
             CreatedAtUtc = nowUtc
         });
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        var response = new CreateTicketResponse(
-            ticket.Id,
-            ticket.TicketNumber,
-            ticket.Title,
-            ticket.Category.ToString(),
-            ticket.Priority.ToString(),
-            ticket.Status.ToString(),
-            ticket.CreatedAtUtc);
-
-        return ServiceResult<CreateTicketResponse>.Ok(response, "Ticket created successfully.");
+        return ServiceResult<CreateTicketResponse>.Ok(
+            new CreateTicketResponse(
+                ticket.Id,
+                ticket.TicketNumber,
+                ticket.Title,
+                ticket.Category.ToString(),
+                ticket.Priority.ToString(),
+                ticket.Status.ToString(),
+                ticket.CreatedAtUtc),
+            "Ticket created successfully.");
     }
 
     public async Task<ServiceResult<PagedResult<TicketListItemDto>>> GetTicketsAsync(
@@ -143,47 +106,26 @@ public sealed class TicketService(
         CurrentUserContext currentUser,
         CancellationToken cancellationToken = default)
     {
-        var viewer = await dbContext.Users
-            .AsNoTracking()
-            .Include(u => u.Role)
-            .FirstOrDefaultAsync(u => u.Id == currentUser.UserId, cancellationToken);
-
-        if (viewer is null || !viewer.IsActive)
-        {
-            return ServiceResult<PagedResult<TicketListItemDto>>.Fail(
-                "Authenticated user account is inactive or not found.",
-                ServiceErrorType.Forbidden);
-        }
+        var viewer = await LoadActiveUserAsync(currentUser.UserId, cancellationToken);
+        if (viewer is null)
+            return ServiceResult<PagedResult<TicketListItemDto>>.Fail("Authenticated user account is inactive or not found.", ServiceErrorType.Forbidden);
 
         var page = filter.Page < 1 ? 1 : filter.Page;
-        var pageSize = filter.PageSize switch
-        {
-            < 1 => 10,
-            > 50 => 50,
-            _ => filter.PageSize
-        };
+        var pageSize = Math.Clamp(filter.PageSize < 1 ? 10 : filter.PageSize, 1, 50);
 
         var query = ApplyVisibilityScope(dbContext.Tickets.AsNoTracking(), viewer);
 
         if (viewer.RoleId == (int)UserRole.Admin && filter.DepartmentId.HasValue)
-        {
             query = query.Where(t => t.DepartmentId == filter.DepartmentId.Value);
-        }
 
         if (filter.Status.HasValue)
-        {
             query = query.Where(t => t.Status == filter.Status.Value);
-        }
 
         if (filter.Category.HasValue)
-        {
             query = query.Where(t => t.Category == filter.Category.Value);
-        }
 
         if (filter.Priority.HasValue)
-        {
             query = query.Where(t => t.Priority == filter.Priority.Value);
-        }
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
@@ -198,7 +140,6 @@ public sealed class TicketService(
         query = ApplySorting(query, filter.SortBy, filter.SortDir);
 
         var totalCount = await query.CountAsync(cancellationToken);
-
         var items = await query
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -232,84 +173,379 @@ public sealed class TicketService(
         CurrentUserContext currentUser,
         CancellationToken cancellationToken = default)
     {
-        var viewer = await dbContext.Users
-            .AsNoTracking()
-            .Include(u => u.Role)
-            .FirstOrDefaultAsync(u => u.Id == currentUser.UserId, cancellationToken);
+        var viewer = await LoadActiveUserAsync(currentUser.UserId, cancellationToken);
+        if (viewer is null)
+            return ServiceResult<TicketDetailDto>.Fail("Authenticated user account is inactive or not found.", ServiceErrorType.Forbidden);
 
-        if (viewer is null || !viewer.IsActive)
+        var ticket = await LoadTicketDetailsEntityAsync(ticketId, asNoTracking: true, cancellationToken);
+        if (ticket is null)
+            return ServiceResult<TicketDetailDto>.Fail("Ticket not found.", ServiceErrorType.NotFound);
+
+        if (!CanViewTicket(ticket, viewer))
+            return ServiceResult<TicketDetailDto>.Fail("You do not have permission to view this ticket.", ServiceErrorType.Forbidden);
+
+        return ServiceResult<TicketDetailDto>.Ok(MapToDetailDto(ticket, viewer));
+    }
+
+    public async Task<ServiceResult<TicketDetailDto>> UpdateTicketAsync(
+        int ticketId,
+        UpdateTicketRequest request,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default)
+    {
+        if (!Enum.IsDefined(request.Category))
+            return ServiceResult<TicketDetailDto>.Fail("Invalid ticket category.");
+
+        if (!Enum.IsDefined(request.Priority))
+            return ServiceResult<TicketDetailDto>.Fail("Invalid ticket priority.");
+
+        var title = request.Title?.Trim();
+        var description = request.Description?.Trim();
+
+        if (string.IsNullOrWhiteSpace(title) || title.Length < 3 || title.Length > 200)
+            return ServiceResult<TicketDetailDto>.Fail("Title must be between 3 and 200 characters.");
+
+        if (string.IsNullOrWhiteSpace(description) || description.Length < 10 || description.Length > 4000)
+            return ServiceResult<TicketDetailDto>.Fail("Description must be between 10 and 4000 characters.");
+
+        var (actor, ticket, error) = await LoadTicketForActionAsync(ticketId, currentUser, cancellationToken);
+        if (error is not null)
+            return error;
+
+        if (!CanEditTicket(ticket!, actor!))
+            return ServiceResult<TicketDetailDto>.Fail("You cannot edit this ticket in its current state.", ServiceErrorType.Forbidden);
+
+        var now = DateTime.UtcNow;
+
+        if (ticket!.Priority != request.Priority)
         {
-            return ServiceResult<TicketDetailDto>.Fail(
-                "Authenticated user account is inactive or not found.",
-                ServiceErrorType.Forbidden);
+            AddAudit(ticket, actor!, AuditActionType.PriorityChanged, "Priority",
+                ticket.Priority.ToString(), request.Priority.ToString(), "Priority updated.", now);
+            ticket.Priority = request.Priority;
         }
 
-        var ticket = await dbContext.Tickets
+        if (ticket.Category != request.Category)
+        {
+            AddAudit(ticket, actor!, AuditActionType.CategoryChanged, "Category",
+                ticket.Category.ToString(), request.Category.ToString(), "Category updated.", now);
+            ticket.Category = request.Category;
+        }
+
+        if (ticket.Title != title || ticket.Description != description)
+        {
+            AddAudit(ticket, actor!, AuditActionType.Updated, "Details",
+                ticket.Title, title, "Ticket details updated.", now);
+            ticket.Title = title;
+            ticket.Description = description;
+        }
+
+        ticket.UpdatedAtUtc = now;
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return await ReloadDetailResultAsync(ticket.Id, actor!, "Ticket updated successfully.", cancellationToken);
+    }
+
+    public async Task<ServiceResult<TicketDetailDto>> ChangeStatusAsync(
+        int ticketId,
+        ChangeTicketStatusRequest request,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default)
+    {
+        if (!Enum.IsDefined(request.TargetStatus))
+            return ServiceResult<TicketDetailDto>.Fail("Invalid target status.");
+
+        if (request.TargetStatus is TicketStatus.Resolved or TicketStatus.Reopened or TicketStatus.Closed)
+            return ServiceResult<TicketDetailDto>.Fail("Use the dedicated resolve, reopen, or close endpoint for this status.");
+
+        var (actor, ticket, error) = await LoadTicketForActionAsync(ticketId, currentUser, cancellationToken);
+        if (error is not null)
+            return error;
+
+        if (!CanManageWorkStatus(ticket!, actor!))
+            return ServiceResult<TicketDetailDto>.Fail("Only assigned support members or administrators can update work status.", ServiceErrorType.Forbidden);
+
+        if (!TicketWorkflowRules.CanTransition(ticket!.Status, request.TargetStatus))
+            return ServiceResult<TicketDetailDto>.Fail($"Cannot transition ticket from {ticket.Status} to {request.TargetStatus}.");
+
+        var now = DateTime.UtcNow;
+        var oldStatus = ticket.Status;
+        ticket.Status = request.TargetStatus;
+        ticket.UpdatedAtUtc = now;
+
+        AddAudit(ticket, actor!, AuditActionType.StatusChanged, "Status",
+            oldStatus.ToString(), request.TargetStatus.ToString(),
+            string.IsNullOrWhiteSpace(request.Note) ? $"Status changed to {request.TargetStatus}." : request.Note.Trim(),
+            now);
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return await ReloadDetailResultAsync(ticket.Id, actor!, $"Ticket moved to {request.TargetStatus}.", cancellationToken);
+    }
+
+    public async Task<ServiceResult<TicketDetailDto>> ResolveTicketAsync(
+        int ticketId,
+        ResolveTicketRequest request,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default)
+    {
+        var notes = request.ResolutionNotes?.Trim();
+        if (string.IsNullOrWhiteSpace(notes) || notes.Length < 5)
+            return ServiceResult<TicketDetailDto>.Fail("Resolution notes must be at least 5 characters.");
+
+        var (actor, ticket, error) = await LoadTicketForActionAsync(ticketId, currentUser, cancellationToken);
+        if (error is not null)
+            return error;
+
+        if (!CanManageWorkStatus(ticket!, actor!))
+            return ServiceResult<TicketDetailDto>.Fail("Only assigned support members or administrators can resolve tickets.", ServiceErrorType.Forbidden);
+
+        if (!TicketWorkflowRules.CanTransition(ticket!.Status, TicketStatus.Resolved))
+            return ServiceResult<TicketDetailDto>.Fail($"Cannot resolve a ticket in {ticket.Status} status.");
+
+        var now = DateTime.UtcNow;
+        var oldStatus = ticket.Status;
+
+        ticket.Status = TicketStatus.Resolved;
+        ticket.ResolutionNotes = notes;
+        ticket.ResolvedByUserId = actor!.Id;
+        ticket.ResolvedAtUtc = now;
+        ticket.IsQueuedForAssignment = false;
+        ticket.QueuedAtUtc = null;
+        ticket.UpdatedAtUtc = now;
+
+        AddAudit(ticket, actor, AuditActionType.Resolved, "Status",
+            oldStatus.ToString(), nameof(TicketStatus.Resolved), notes, now);
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return await ReloadDetailResultAsync(ticket.Id, actor, "Ticket resolved successfully.", cancellationToken);
+    }
+
+    public async Task<ServiceResult<TicketDetailDto>> ReopenTicketAsync(
+        int ticketId,
+        ReopenTicketRequest request,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default)
+    {
+        var reason = request.Reason?.Trim();
+        if (string.IsNullOrWhiteSpace(reason) || reason.Length < 5)
+            return ServiceResult<TicketDetailDto>.Fail("A reason of at least 5 characters is required to reopen a ticket.");
+
+        var (actor, ticket, error) = await LoadTicketForActionAsync(ticketId, currentUser, cancellationToken);
+        if (error is not null)
+            return error;
+
+        if (!CanReopenTicket(ticket!, actor!))
+            return ServiceResult<TicketDetailDto>.Fail("You do not have permission to reopen this ticket.", ServiceErrorType.Forbidden);
+
+        if (!TicketWorkflowRules.CanTransition(ticket!.Status, TicketStatus.Reopened))
+            return ServiceResult<TicketDetailDto>.Fail($"Cannot reopen a ticket in {ticket.Status} status.");
+
+        var now = DateTime.UtcNow;
+        var oldStatus = ticket.Status;
+
+        ticket.Status = TicketStatus.Reopened;
+        ticket.ReopenedAtUtc = now;
+        ticket.ReopenCount += 1;
+        ticket.ClosedByUserId = null;
+        ticket.ClosedAtUtc = null;
+        ticket.UpdatedAtUtc = now;
+
+        dbContext.TicketComments.Add(new TicketComment
+        {
+            TicketId = ticket.Id,
+            AuthorUserId = actor!.Id,
+            CommentText = $"Reopened: {reason}",
+            IsInternalNote = false,
+            CreatedAtUtc = now
+        });
+
+        AddAudit(ticket, actor, AuditActionType.Reopened, "Status",
+            oldStatus.ToString(), nameof(TicketStatus.Reopened), reason, now);
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return await ReloadDetailResultAsync(ticket.Id, actor, "Ticket reopened successfully.", cancellationToken);
+    }
+
+    public async Task<ServiceResult<TicketDetailDto>> CloseTicketAsync(
+        int ticketId,
+        CloseTicketRequest request,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default)
+    {
+        var (actor, ticket, error) = await LoadTicketForActionAsync(ticketId, currentUser, cancellationToken);
+        if (error is not null)
+            return error;
+
+        if (!CanCloseTicket(ticket!, actor!))
+            return ServiceResult<TicketDetailDto>.Fail("You do not have permission to close this ticket.", ServiceErrorType.Forbidden);
+
+        if (!TicketWorkflowRules.CanTransition(ticket!.Status, TicketStatus.Closed))
+            return ServiceResult<TicketDetailDto>.Fail($"Cannot close a ticket in {ticket.Status} status.");
+
+        var now = DateTime.UtcNow;
+        var oldStatus = ticket.Status;
+
+        ticket.Status = TicketStatus.Closed;
+        ticket.ClosedByUserId = actor!.Id;
+        ticket.ClosedAtUtc = now;
+        ticket.IsQueuedForAssignment = false;
+        ticket.QueuedAtUtc = null;
+        ticket.UpdatedAtUtc = now;
+
+        var remarks = string.IsNullOrWhiteSpace(request.Remarks) ? "Ticket closed." : request.Remarks.Trim();
+        AddAudit(ticket, actor, AuditActionType.Closed, "Status",
+            oldStatus.ToString(), nameof(TicketStatus.Closed), remarks, now);
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return await ReloadDetailResultAsync(ticket.Id, actor, "Ticket closed successfully.", cancellationToken);
+    }
+
+    public async Task<ServiceResult<TicketCommentDto>> AddCommentAsync(
+        int ticketId,
+        AddCommentRequest request,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default)
+    {
+        var text = request.CommentText?.Trim();
+        if (string.IsNullOrWhiteSpace(text) || text.Length < 2)
+            return ServiceResult<TicketCommentDto>.Fail("Comment must be at least 2 characters.");
+
+        var actor = await LoadActiveUserAsync(currentUser.UserId, cancellationToken);
+        if (actor is null)
+            return ServiceResult<TicketCommentDto>.Fail("Authenticated user account is inactive or not found.", ServiceErrorType.Forbidden);
+
+        var ticket = await dbContext.Tickets.FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
+        if (ticket is null)
+            return ServiceResult<TicketCommentDto>.Fail("Ticket not found.", ServiceErrorType.NotFound);
+
+        if (!CanViewTicket(ticket, actor))
+            return ServiceResult<TicketCommentDto>.Fail("You do not have permission to comment on this ticket.", ServiceErrorType.Forbidden);
+
+        if (ticket.Status == TicketStatus.Closed)
+            return ServiceResult<TicketCommentDto>.Fail("Comments cannot be added to a closed ticket.");
+
+        var isInternal = request.IsInternalNote && actor.RoleId != (int)UserRole.Employee;
+        var now = DateTime.UtcNow;
+
+        var comment = new TicketComment
+        {
+            TicketId = ticket.Id,
+            AuthorUserId = actor.Id,
+            CommentText = text,
+            IsInternalNote = isInternal,
+            CreatedAtUtc = now
+        };
+
+        dbContext.TicketComments.Add(comment);
+        ticket.UpdatedAtUtc = now;
+
+        AddAudit(ticket, actor, AuditActionType.CommentAdded, "Comment", null, null,
+            isInternal ? "Internal note added." : "Comment added.", now, isInternal);
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return ServiceResult<TicketCommentDto>.Ok(
+            new TicketCommentDto(comment.Id, actor.Id, actor.FullName, actor.Role.Name, comment.CommentText, comment.IsInternalNote, comment.CreatedAtUtc),
+            "Comment posted.");
+    }
+
+    private async Task<User?> LoadActiveUserAsync(int userId, CancellationToken cancellationToken)
+    {
+        var user = await dbContext.Users
             .AsNoTracking()
+            .Include(u => u.Role)
+            .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+
+        return user is { IsActive: true } ? user : null;
+    }
+
+    private async Task<(User? Actor, Ticket? Ticket, ServiceResult<TicketDetailDto>? Error)> LoadTicketForActionAsync(
+        int ticketId,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken)
+    {
+        var actor = await LoadActiveUserAsync(currentUser.UserId, cancellationToken);
+        if (actor is null)
+            return (null, null, ServiceResult<TicketDetailDto>.Fail("Authenticated user account is inactive or not found.", ServiceErrorType.Forbidden));
+
+        var ticket = await dbContext.Tickets.FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
+        if (ticket is null)
+            return (actor, null, ServiceResult<TicketDetailDto>.Fail("Ticket not found.", ServiceErrorType.NotFound));
+
+        if (!CanViewTicket(ticket, actor))
+            return (actor, ticket, ServiceResult<TicketDetailDto>.Fail("You do not have permission to access this ticket.", ServiceErrorType.Forbidden));
+
+        return (actor, ticket, null);
+    }
+
+    private async Task<ServiceResult<TicketDetailDto>> ReloadDetailResultAsync(
+        int ticketId,
+        User actor,
+        string message,
+        CancellationToken cancellationToken)
+    {
+        var reloaded = await LoadTicketDetailsEntityAsync(ticketId, asNoTracking: true, cancellationToken);
+        return ServiceResult<TicketDetailDto>.Ok(MapToDetailDto(reloaded!, actor), message);
+    }
+
+    private Task<Ticket?> LoadTicketDetailsEntityAsync(int ticketId, bool asNoTracking, CancellationToken cancellationToken)
+    {
+        var query = asNoTracking ? dbContext.Tickets.AsNoTracking() : dbContext.Tickets.AsQueryable();
+
+        return query
             .Include(t => t.Department)
             .Include(t => t.CreatedByUser)
             .Include(t => t.AssignedToUser)
             .Include(t => t.ResolvedByUser)
             .Include(t => t.ClosedByUser)
             .Include(t => t.ReviewedByUser)
-            .Include(t => t.Attachments)
-                .ThenInclude(a => a.UploadedByUser)
-            .Include(t => t.Comments)
-                .ThenInclude(c => c.AuthorUser)
-                    .ThenInclude(u => u.Role)
+            .Include(t => t.Attachments).ThenInclude(a => a.UploadedByUser)
+            .Include(t => t.Comments).ThenInclude(c => c.AuthorUser).ThenInclude(u => u.Role)
             .FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
+    }
 
-        if (ticket is null)
-        {
-            return ServiceResult<TicketDetailDto>.Fail("Ticket not found.", ServiceErrorType.NotFound);
-        }
-
-        if (!CanViewTicket(ticket, viewer))
-        {
-            return ServiceResult<TicketDetailDto>.Fail(
-                "You do not have permission to view this ticket.",
-                ServiceErrorType.Forbidden);
-        }
-
+    private static TicketDetailDto MapToDetailDto(Ticket ticket, User viewer)
+    {
         var isEmployee = viewer.RoleId == (int)UserRole.Employee;
         var isNotClosed = ticket.Status != TicketStatus.Closed;
 
         var canUploadAttachments = isNotClosed && (
             viewer.RoleId == (int)UserRole.Admin ||
-            (viewer.RoleId == (int)UserRole.Employee && ticket.CreatedByUserId == viewer.Id) ||
+            (isEmployee && ticket.CreatedByUserId == viewer.Id) ||
             (viewer.RoleId == (int)UserRole.SupportTeam && ticket.AssignedToUserId == viewer.Id));
 
         var canDeleteAttachments = isNotClosed && (
             viewer.RoleId == (int)UserRole.Admin ||
             ticket.Attachments.Any(a => a.UploadedByUserId == viewer.Id));
 
+        var actions = new TicketAvailableActionsDto(
+            CanUpdateDetails: CanEditTicket(ticket, viewer),
+            CanStartWork: CanManageWorkStatus(ticket, viewer) && TicketWorkflowRules.CanTransition(ticket.Status, TicketStatus.InProgress),
+            CanResolve: CanManageWorkStatus(ticket, viewer) && TicketWorkflowRules.CanTransition(ticket.Status, TicketStatus.Resolved),
+            CanReopen: CanReopenTicket(ticket, viewer) && TicketWorkflowRules.CanTransition(ticket.Status, TicketStatus.Reopened),
+            CanClose: CanCloseTicket(ticket, viewer) && TicketWorkflowRules.CanTransition(ticket.Status, TicketStatus.Closed),
+            CanComment: isNotClosed && CanViewTicket(ticket, viewer),
+            CanPostInternalNote: isNotClosed && viewer.RoleId != (int)UserRole.Employee);
+
         var attachments = ticket.Attachments
             .OrderByDescending(a => a.CreatedAtUtc)
             .Select(a => new TicketAttachmentDto(
-                a.Id,
-                a.TicketId,
-                a.OriginalFileName,
-                a.ContentType,
-                a.FileSizeBytes,
-                a.UploadedByUserId,
-                a.UploadedByUser.FullName,
-                a.CreatedAtUtc))
+                a.Id, a.TicketId, a.OriginalFileName, a.ContentType, a.FileSizeBytes,
+                a.UploadedByUserId, a.UploadedByUser.FullName, a.CreatedAtUtc))
             .ToList();
 
         var comments = ticket.Comments
             .Where(c => !isEmployee || !c.IsInternalNote)
             .OrderBy(c => c.CreatedAtUtc)
             .Select(c => new TicketCommentDto(
-                c.Id,
-                c.AuthorUserId,
-                c.AuthorUser.FullName,
-                c.AuthorUser.Role.Name,
-                c.CommentText,
-                c.IsInternalNote,
-                c.CreatedAtUtc))
+                c.Id, c.AuthorUserId, c.AuthorUser.FullName, c.AuthorUser.Role.Name,
+                c.CommentText, c.IsInternalNote, c.CreatedAtUtc))
             .ToList();
 
-        var detail = new TicketDetailDto(
+        return new TicketDetailDto(
             ticket.Id,
             ticket.TicketNumber,
             ticket.Title,
@@ -341,10 +577,37 @@ public sealed class TicketService(
             ticket.UpdatedAtUtc,
             canUploadAttachments,
             canDeleteAttachments,
+            actions,
             attachments,
             comments);
+    }
 
-        return ServiceResult<TicketDetailDto>.Ok(detail);
+    private void AddAudit(
+        Ticket ticket,
+        User actor,
+        AuditActionType action,
+        string? field,
+        string? oldVal,
+        string? newVal,
+        string? notes,
+        DateTime whenUtc,
+        bool isRestricted = false)
+    {
+        dbContext.TicketAuditLogs.Add(new TicketAuditLog
+        {
+            TicketId = ticket.Id,
+            TicketNumber = ticket.TicketNumber,
+            ActorUserId = actor.Id,
+            ActorName = actor.FullName,
+            ActorRole = actor.Role.Name,
+            ActionType = action,
+            FieldName = field,
+            OldValue = oldVal,
+            NewValue = newVal,
+            Notes = notes,
+            IsRestricted = isRestricted,
+            CreatedAtUtc = whenUtc
+        });
     }
 
     private static IQueryable<Ticket> ApplyVisibilityScope(IQueryable<Ticket> query, User viewer)
@@ -369,6 +632,54 @@ public sealed class TicketService(
             (int)UserRole.SupportTeam => ticket.AssignedToUserId == viewer.Id,
             _ => ticket.CreatedByUserId == viewer.Id
         };
+    }
+
+    private static bool CanEditTicket(Ticket ticket, User actor)
+    {
+        if (ticket.Status == TicketStatus.Closed)
+            return false;
+
+        if (actor.RoleId == (int)UserRole.Admin)
+            return true;
+
+        if (actor.RoleId == (int)UserRole.SupportTeam)
+            return ticket.AssignedToUserId == actor.Id;
+
+        if (actor.RoleId == (int)UserRole.Employee)
+            return ticket.CreatedByUserId == actor.Id &&
+                   ticket.Status is TicketStatus.Open or TicketStatus.Reopened;
+
+        return false;
+    }
+
+    private static bool CanManageWorkStatus(Ticket ticket, User actor)
+    {
+        return actor.RoleId == (int)UserRole.Admin ||
+               (actor.RoleId == (int)UserRole.SupportTeam && ticket.AssignedToUserId == actor.Id);
+    }
+
+    private static bool CanReopenTicket(Ticket ticket, User actor)
+    {
+        return actor.RoleId == (int)UserRole.Admin ||
+               (actor.RoleId == (int)UserRole.Employee && ticket.CreatedByUserId == actor.Id) ||
+               (actor.RoleId == (int)UserRole.ReportingHead && actor.DepartmentId == ticket.DepartmentId);
+    }
+
+    private static bool CanCloseTicket(Ticket ticket, User actor)
+    {
+        if (actor.RoleId == (int)UserRole.Admin)
+            return true;
+
+        if (actor.RoleId == (int)UserRole.Employee && ticket.CreatedByUserId == actor.Id)
+            return true;
+
+        if (actor.RoleId == (int)UserRole.SupportTeam && ticket.AssignedToUserId == actor.Id)
+            return ticket.Status == TicketStatus.Resolved;
+
+        if (actor.RoleId == (int)UserRole.ReportingHead && actor.DepartmentId == ticket.DepartmentId)
+            return ticket.Status == TicketStatus.Resolved;
+
+        return false;
     }
 
     private static IQueryable<Ticket> ApplySorting(IQueryable<Ticket> query, string? sortBy, string? sortDir)
