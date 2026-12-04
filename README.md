@@ -1,14 +1,8 @@
 # IT Help Desk Ticketing System
 
-Full-stack IT Help Desk Ticketing System built with **ASP.NET Core Web API (.NET 10)**, **Entity Framework Core + SQL Server**, and **Angular 21**.
+Enterprise IT issue tracking and service desk platform built with **ASP.NET Core Web API (.NET 10)**, **Entity Framework Core + SQL Server**, and **Angular 21**.
 
----
-
-## Current Status: Phase 1 – Authentication (Completed)
-
-Implemented deliverables:
-- **Phase 0 – Setup & Full Schema:** Clean layered .NET 10 solution (`backend/HelpDesk.slnx`), full SQL Server schema (`11` domain tables + `dbo.TicketNumberSeq` + seed data in `database/schema.sql`), Swagger/CORS/health API (`GET /api/health`), and Angular 21 shell.
-- **Phase 1 – Authentication:** PBKDF2 password hashing (`PasswordHasherService`), HMAC-SHA256 JWT token issuance/validation (`JwtTokenService`), `AuthController` (`POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/logout`), development test user seeder (`DatabaseSeeder`), Angular `LoginComponent`, `AuthService`, `authInterceptor`, `authGuard`/`guestGuard`/`roleGuard`, and logout flow.
+The platform centralizes IT issue reporting, role- and department-scoped access control, file attachments, lifecycle workflow management (`Open → Assigned → InProgress → Resolved → Closed`, with `Reopened`), automatic priority- and capacity-based assignment, role-specific dashboards, and immutable ticket audit trails.
 
 ---
 
@@ -19,48 +13,48 @@ HelpDesk/
 ├── backend/
 │   ├── HelpDesk.slnx
 │   ├── src/
-│   │   ├── HelpDesk.Domain/          # Domain entities, enums, and constants
-│   │   ├── HelpDesk.Application/     # Interfaces (IHelpDeskDbContext), DTOs, response models
-│   │   ├── HelpDesk.Infrastructure/  # HelpDeskDbContext, EF configurations, migrations, DI
-│   │   └── HelpDesk.Api/             # ASP.NET Core Web API, controllers, middleware, config
+│   │   ├── HelpDesk.Domain/          # Core entities, enums, and domain constants
+│   │   ├── HelpDesk.Application/     # Service contracts, DTOs, options, and business rules
+│   │   ├── HelpDesk.Infrastructure/  # HelpDeskDbContext, EF configurations, migrations, storage, services
+│   │   └── HelpDesk.Api/             # ASP.NET Core Web API, controllers, authorization policies, middleware
 │   └── tests/
-│       └── HelpDesk.UnitTests/       # xUnit unit test project
+│       └── HelpDesk.UnitTests/       # xUnit unit test suite
 ├── database/
-│   └── schema.sql                    # Idempotent full SQL Server schema & seed script
+│   └── schema.sql                    # Idempotent SQL Server schema and seed script
 ├── docs/
 │   ├── ARCHITECTURE.md               # System, layer, and database schema architecture
-│   └── GIT_WORKFLOW.md               # Branching, Conventional Commits, and PR checklist
+│   └── GIT_WORKFLOW.md               # Branching, commit conventions, and PR checklist
 ├── frontend/
-│   ├── angular.json                  # Development fileReplacements configured
+│   ├── angular.json                  # Build & environment configuration
 │   └── src/
-│       ├── environments/             # environment.ts & environment.development.ts
+│       ├── environments/             # Production and development API settings
 │       └── app/
-│           ├── core/                 # API models & HealthService
-│           ├── shared/layout/        # MainLayoutComponent (sidebar, topbar, health badge)
-│           └── features/             # OverviewComponent & phase placeholder routes
+│           ├── core/                 # Auth, guards, HTTP interceptor, models, and API services
+│           ├── shared/               # Layout shell, reusable components, and utilities
+│           └── features/             # Home, auth, dashboard, tickets, team, and admin modules
 ├── .env.example                      # Environment variable template (copy to .env)
 └── README.md
 ```
 
 ---
 
-## Database Schema Overview (`HelpDeskDb`)
+## Database Overview (`HelpDeskDb`)
 
 | Table | Purpose |
 | --- | --- |
-| `Roles` | Seeded system roles: `Employee` (1), `SupportTeam` (2), `ReportingHead` (3), `Admin` (4) |
-| `Departments` | Seeded departments (`IT`, `ENG`, `HR`, `FIN`, `OPS`) and optional `ReportingHeadId` |
-| `Users` | User accounts, password hash, role FK, department FK, and active state |
-| `SupportProfiles` | Support member availability, auto-assign eligibility, and `MaxActiveTickets` capacity |
-| `Tickets` | Core ticket record, category, priority (`1..4`), lifecycle status, auto-assign queue flags, resolution, closure, and reporting-head review |
-| `TicketAttachments` | File metadata, storage path, MIME type, and file size constraints |
-| `TicketComments` | Ticket updates and internal support notes |
-| `TicketAssignmentLogs` | Auto-assignment, waiting-queue, and reassignment history |
-| `TicketAuditLogs` | Immutable chronological activity timeline with actor and before/after values |
+| `Roles` | System roles: `Employee` (1), `SupportTeam` (2), `ReportingHead` (3), `Admin` (4) |
+| `Departments` | Organizational departments (`IT`, `ENG`, `HR`, `FIN`, `OPS`) and `ReportingHeadId` mapping |
+| `Users` | User accounts, password hashes, role/department links, and active status |
+| `SupportProfiles` | Support member availability, auto-assignment eligibility, and `MaxActiveTickets` capacity |
+| `Tickets` | Core ticket record, category, priority (`1..4`), status, queue state, resolution, closure, and review |
+| `TicketAttachments` | Uploaded attachment metadata, storage references, MIME type, and size |
+| `TicketComments` | User updates and internal support notes |
+| `TicketAssignmentLogs` | Automatic assignment, queue, and reassignment records |
+| `TicketAuditLogs` | Chronological activity timeline with actor and before/after change values |
 | `Notifications` | In-app notifications for assignment, status, and review events |
-| `SystemSettings` | Seeded defaults (`DefaultSupportCapacity=3`, `AutoAssignmentEnabled=true`, attachment rules, ticket prefix) |
+| `SystemSettings` | Configurable system defaults (support capacity, attachment limits, ticket prefix) |
 
-Plus SQL Server sequence `dbo.TicketNumberSeq` (starts at `1001`, increments by `1`) for race-free ticket number generation.
+Ticket numbers are generated atomically using the SQL Server sequence `dbo.TicketNumberSeq` (starting at `1001`).
 
 ---
 
@@ -69,55 +63,54 @@ Plus SQL Server sequence `dbo.TicketNumberSeq` (starts at `1001`, increments by 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download) (`10.0.x` or newer)
 - [EF Core CLI](https://learn.microsoft.com/ef/core/cli/dotnet): `dotnet tool install --global dotnet-ef`
 - SQL Server (local default instance `localhost`)
-- [Node.js](https://nodejs.org/) (`v20+` / `v24+`) and npm
+- [Node.js](https://nodejs.org/) (`v20+`) and npm
 - Angular CLI (`npm install -g @angular/cli`)
 
 ---
 
-## Local Setup & Run Instructions
+## Local Setup & Running
 
-### 1. Configure Backend & Environment Settings
-`.env` and `appsettings.Development.json` are excluded from git to keep secrets and environment-specific settings out of source control. Copy the example templates if they do not already exist:
+### 1. Environment Configuration
+`.env` and `appsettings.Development.json` are excluded from source control. Copy the provided templates before running locally:
 
 ```powershell
 Copy-Item .env.example .env
 Copy-Item backend\src\HelpDesk.Api\appsettings.Development.example.json backend\src\HelpDesk.Api\appsettings.Development.json
 ```
 
-Default local connection string in `appsettings.Development.json`:
+Default local SQL Server connection string in `appsettings.Development.json`:
 ```text
 Server=localhost;Database=HelpDeskDb;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=True
 ```
 
-### 2. Create / Update the Database Schema
-Option A — Apply via EF Core migrations:
+### 2. Initialize the Database
+**Option A — Apply EF Core migrations:**
 ```powershell
 cd backend
 dotnet ef database update --project src\HelpDesk.Infrastructure --startup-project src\HelpDesk.Api
 ```
 
-Option B — Run the exported SQL script directly against SQL Server:
-- Create database `HelpDeskDb` (if not present) and execute `database/schema.sql`.
+**Option B — Execute SQL script directly:**  
+Create the `HelpDeskDb` database and run `database/schema.sql`.
 
-### 3. Run the Backend API
+### 3. Start the Backend API
 ```powershell
 cd backend
 dotnet run --project src\HelpDesk.Api\HelpDesk.Api.csproj --launch-profile http
 ```
-- API base URL: `http://localhost:5158`
-- Health check: `GET http://localhost:5158/api/health`
-- Swagger UI: `http://localhost:5158/swagger`
+- **API Base URL:** `http://localhost:5158`
+- **Health Check:** `GET http://localhost:5158/api/health`
+- **Interactive API Docs (Swagger):** `http://localhost:5158/swagger`
 
-### 4. Run the Angular Frontend
+### 4. Start the Angular Frontend
 ```powershell
 cd frontend
 npm install
 npm start
 ```
-- Frontend URL: `http://localhost:4200`
-- The top bar and Overview page automatically query `http://localhost:5158/api/health` to confirm API and SQL Server connectivity.
+- **Application URL:** `http://localhost:4200`
 
-### 5. Build & Test Commands
+### 5. Build & Test
 ```powershell
 # Backend build & unit tests
 cd backend
@@ -130,8 +123,11 @@ npx ng build --configuration development
 npx ng test --watch=false
 ```
 
-### 6. Development Seeded Test Accounts (Phase 1)
-When running `HelpDesk.Api` in `Development` mode, `DatabaseSeeder` idempotently seeds one active account per role (all using password `Password123!`):
+---
+
+## Development Seed Accounts
+
+When running `HelpDesk.Api` in the `Development` environment, `DatabaseSeeder` idempotently creates one starter account per role (default password: `Password123!`):
 
 | Role | Email | Department |
 | --- | --- | --- |
@@ -140,7 +136,9 @@ When running `HelpDesk.Api` in `Development` mode, `DatabaseSeeder` idempotently
 | `ReportingHead` | `head.eng@helpdesk.local` | Engineering (`ENG`) |
 | `Employee` | `employee1@helpdesk.local` | Engineering (`ENG`) |
 
-Auth endpoints:
-- `POST /api/auth/login` — Issues JWT bearer token and user profile
-- `GET /api/auth/me` — Protected endpoint returning authenticated user profile
-- `POST /api/auth/logout` — Protected endpoint acknowledging logout
+---
+
+## Documentation
+
+- [System Architecture](docs/ARCHITECTURE.md)
+- [Git Workflow & Branching Guidelines](docs/GIT_WORKFLOW.md)
