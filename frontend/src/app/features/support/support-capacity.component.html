@@ -1,0 +1,197 @@
+<div class="support-page">
+  <header class="page-header">
+    <div>
+      <h1>{{ isAdmin() ? 'Support Capacity & Eligibility' : 'My Availability & Workload' }}</h1>
+      <p>
+        {{
+          isAdmin()
+            ? 'Configure support capacity, availability, and auto-assignment eligibility.'
+            : 'Manage your availability status and monitor active ticket workload.'
+        }}
+      </p>
+    </div>
+  </header>
+
+  @if (successMessage(); as ok) {
+    <div class="alert alert-success">{{ ok }}</div>
+  }
+  @if (errorMessage(); as err) {
+    <div class="alert alert-error">{{ err }}</div>
+  }
+
+  @if (loading()) {
+    <div class="panel state-box">Loading support capacity status...</div>
+  } @else if (isAdmin()) {
+    @if (summary(); as s) {
+      <section class="stats-grid">
+        <article class="stat-card">
+          <span class="stat-label">Support Members</span>
+          <span class="stat-value">{{ s.totalMembers }}</span>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Available</span>
+          <span class="stat-value">{{ s.availableCount }}</span>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Eligible Now</span>
+          <span class="stat-value ok">{{ s.eligibleNowCount }}</span>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">At Capacity</span>
+          <span class="stat-value warn">{{ s.atCapacityCount }}</span>
+        </article>
+      </section>
+
+      <section class="panel settings-card">
+        <h2>Global Assignment Settings</h2>
+        <div class="settings-row">
+          <label class="field-inline">
+            <span>Default Max Active Tickets</span>
+            <input type="number" min="1" max="50" [(ngModel)]="defaultCapacityInput" />
+          </label>
+
+          <label class="checkbox-inline">
+            <input type="checkbox" [(ngModel)]="autoAssignInput" />
+            <span>Auto-assignment enabled</span>
+          </label>
+
+          <button type="button" class="btn-primary" [disabled]="saving()" (click)="saveSettings()">
+            Save Settings
+          </button>
+        </div>
+      </section>
+    }
+
+    <section class="panel">
+      @if (members().length === 0) {
+        <div class="state-box">No support team members found.</div>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Support Member</th>
+                <th>Workload</th>
+                <th>Specialty</th>
+                <th>Available</th>
+                <th>Auto-Assign</th>
+                <th>Eligibility</th>
+                <th class="actions-col"></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (m of members(); track m.userId) {
+                <tr>
+                  <td>
+                    <div class="primary-cell">{{ m.fullName }}</div>
+                    <div class="secondary-cell">{{ m.employeeCode }} • {{ m.email }}</div>
+                  </td>
+                  <td>
+                    <strong>{{ m.activeTicketCount }} / {{ m.maxActiveTickets }}</strong>
+                    <div class="secondary-cell">{{ m.remainingCapacity }} slot(s) free</div>
+                  </td>
+                  <td>{{ m.specialtyCategory ?? 'General' }}</td>
+                  <td>{{ m.isAvailable ? 'Yes' : 'No' }}</td>
+                  <td>{{ m.isEligibleForAutoAssign ? 'Enabled' : 'Disabled' }}</td>
+                  <td>
+                    <span class="elig-pill" [class.eligible]="m.isCurrentlyEligible">
+                      {{ m.eligibilityReason }}
+                    </span>
+                  </td>
+                  <td class="actions-col">
+                    <button type="button" class="action-link" (click)="openEditMember(m)">Configure</button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  } @else if (myStatus(); as me) {
+    <section class="panel my-card">
+      <div class="my-header">
+        <div>
+          <h2>{{ me.fullName }}</h2>
+          <p>{{ me.email }} • {{ me.departmentName ?? 'IT Support' }}</p>
+        </div>
+        <span class="elig-pill" [class.eligible]="me.isCurrentlyEligible">{{ me.eligibilityReason }}</span>
+      </div>
+
+      <div class="my-metrics">
+        <div>
+          <span class="stat-label">Active Workload</span>
+          <div class="stat-value">{{ me.activeTicketCount }} / {{ me.maxActiveTickets }}</div>
+        </div>
+        <div>
+          <span class="stat-label">Remaining Capacity</span>
+          <div class="stat-value">{{ me.remainingCapacity }}</div>
+        </div>
+        <div>
+          <span class="stat-label">Auto-Assign Policy</span>
+          <div class="stat-value-sm">{{ me.isEligibleForAutoAssign ? 'Eligible' : 'Paused by Admin' }}</div>
+        </div>
+      </div>
+
+      <div class="availability-bar">
+        <div>
+          <strong>Availability Status:</strong>
+          <span>{{ me.isAvailable ? 'Available for new ticket assignments' : 'Marked unavailable' }}</span>
+        </div>
+        <button
+          type="button"
+          [class]="me.isAvailable ? 'btn-secondary' : 'btn-primary'"
+          [disabled]="saving()"
+          (click)="toggleMyAvailability()"
+        >
+          {{ me.isAvailable ? 'Set Unavailable' : 'Set Available' }}
+        </button>
+      </div>
+    </section>
+  }
+</div>
+
+@if (editingMember(); as member) {
+  <div class="modal-backdrop" (click)="closeEditMember()">
+    <div class="modal" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h2>Configure {{ member.fullName }}</h2>
+        <button type="button" class="close-btn" (click)="closeEditMember()">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="field">
+          <label for="maxCap">Max Active Tickets</label>
+          <input id="maxCap" type="number" min="1" max="50" [(ngModel)]="editMaxTickets" />
+        </div>
+
+        <div class="field">
+          <label for="specCat">Specialty Category</label>
+          <select id="specCat" [(ngModel)]="editSpecialty">
+            <option value="">General (All Categories)</option>
+            @for (cat of categories; track cat) {
+              <option [value]="cat">{{ cat }}</option>
+            }
+          </select>
+        </div>
+
+        <label class="checkbox-inline">
+          <input type="checkbox" [(ngModel)]="editAvailable" />
+          <span>Member is currently available</span>
+        </label>
+
+        <label class="checkbox-inline">
+          <input type="checkbox" [(ngModel)]="editEligible" />
+          <span>Eligible for automatic ticket assignment</span>
+        </label>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" (click)="closeEditMember()">Cancel</button>
+        <button type="button" class="btn-primary" [disabled]="saving()" (click)="saveMemberConfig()">
+          Save Changes
+        </button>
+      </div>
+    </div>
+  </div>
+}

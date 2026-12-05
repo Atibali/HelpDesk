@@ -71,6 +71,7 @@ export interface TicketListItem {
   assignedToUserId: number | null;
   assignedToName: string | null;
   isQueuedForAssignment: boolean;
+  assignmentState: 'Assigned' | 'Queued' | 'Unassigned' | string;
   attachmentCount: number;
   commentCount: number;
   createdAtUtc: string;
@@ -104,6 +105,7 @@ export interface TicketDetail {
   assignedToName: string | null;
   assignedAtUtc: string | null;
   isQueuedForAssignment: boolean;
+  assignmentState: 'Assigned' | 'Queued' | 'Unassigned' | string;
   queuedAtUtc: string | null;
   resolutionNotes: string | null;
   resolvedByName: string | null;

@@ -51,7 +51,9 @@ export class MainLayoutComponent implements OnInit {
     { label: 'Dashboard', route: '/dashboard' },
     { label: 'Tickets', route: '/tickets' },
     { label: 'New Ticket', route: '/tickets/new' },
+    { label: 'Availability', route: '/support-capacity', roles: ['SupportTeam'] },
     { label: 'Team Directory', route: '/team', roles: ['ReportingHead'] },
+    { label: 'Support Capacity', route: '/support-capacity', roles: ['Admin'] },
     { label: 'User Management', route: '/admin', roles: ['Admin'] }
   ];
 

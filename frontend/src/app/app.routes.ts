@@ -4,6 +4,7 @@ import { UserManagementComponent } from './features/admin/user-management/user-m
 import { LoginComponent } from './features/auth/login/login.component';
 import { HomeComponent } from './features/home/home.component';
 import { OverviewComponent } from './features/overview/overview.component';
+import { SupportCapacityComponent } from './features/support/support-capacity.component';
 import { TeamDirectoryComponent } from './features/team/team-directory.component';
 import { CreateTicketComponent } from './features/tickets/create-ticket/create-ticket.component';
 import { TicketDetailComponent } from './features/tickets/ticket-detail/ticket-detail.component';
@@ -31,6 +32,14 @@ export const routes: Routes = [
       { path: 'tickets', component: TicketListComponent },
       { path: 'tickets/new', component: CreateTicketComponent },
       { path: 'tickets/:id', component: TicketDetailComponent },
+      {
+        path: 'support-capacity',
+        component: SupportCapacityComponent,
+        canActivate: [roleGuard],
+        data: {
+          roles: ['SupportTeam', 'Admin']
+        }
+      },
       {
         path: 'team',
         component: TeamDirectoryComponent,

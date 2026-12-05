@@ -249,14 +249,25 @@
               <dd>{{ formatStatusLabel(t.status) }}</dd>
             </div>
             <div>
+              <dt>Assignment State</dt>
+              <dd>
+                <span class="assign-pill" [attr.data-assign]="t.assignmentState">
+                  {{ t.assignmentState }}
+                </span>
+              </dd>
+            </div>
+            <div>
               <dt>Assigned To</dt>
               <dd>
                 @if (t.assignedToName) {
                   {{ t.assignedToName }}
+                  @if (t.assignedAtUtc) {
+                    <span class="meta-sub"> • {{ t.assignedAtUtc | date: 'short' }}</span>
+                  }
                 } @else if (t.isQueuedForAssignment) {
-                  Queued for assignment
+                  Waiting in queue
                 } @else {
-                  Unassigned
+                  Not assigned yet
                 }
               </dd>
             </div>

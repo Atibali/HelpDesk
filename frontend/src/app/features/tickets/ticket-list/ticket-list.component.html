@@ -120,11 +120,12 @@
                 </td>
                 <td>
                   @if (ticket.assignedToName) {
-                    <span>{{ ticket.assignedToName }}</span>
+                    <div class="primary-cell">{{ ticket.assignedToName }}</div>
+                    <span class="assign-pill assigned">{{ ticket.assignmentState || 'Assigned' }}</span>
                   } @else if (ticket.isQueuedForAssignment) {
-                    <span class="muted">Queued</span>
+                    <span class="assign-pill queued">Queued</span>
                   } @else {
-                    <span class="muted">Unassigned</span>
+                    <span class="assign-pill unassigned">Unassigned</span>
                   }
                 </td>
                 <td>{{ ticket.createdAtUtc | date: 'mediumDate' }}</td>

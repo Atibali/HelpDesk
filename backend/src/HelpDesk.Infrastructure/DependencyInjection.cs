@@ -2,6 +2,7 @@ using HelpDesk.Application.Common.Interfaces;
 using HelpDesk.Application.Common.Options;
 using HelpDesk.Application.Features.Auth;
 using HelpDesk.Application.Features.Departments;
+using HelpDesk.Application.Features.Support;
 using HelpDesk.Application.Features.Tickets;
 using HelpDesk.Application.Features.Users;
 using HelpDesk.Infrastructure.Features.Tickets;
@@ -47,6 +48,7 @@ public static class DependencyInjection
         services.AddScoped<IDepartmentService, DepartmentService>();
         services.AddScoped<ITicketService, TicketService>();
         services.AddScoped<ITicketAttachmentService, TicketAttachmentService>();
+        services.AddScoped<ISupportEligibilityService, SupportEligibilityService>();
         
         return services;
     }

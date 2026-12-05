@@ -431,6 +431,32 @@
   }
 }
 
+.meta-sub {
+  font-weight: 400;
+  font-size: 0.78rem;
+  color: #64748b;
+}
+
+.assign-pill {
+  display: inline-block;
+  padding: 0.18rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: #f1f5f9;
+  color: #475569;
+
+  &[data-assign='Assigned'] {
+    background: #eef2ff;
+    color: #4338ca;
+  }
+
+  &[data-assign='Queued'] {
+    background: #fef3c7;
+    color: #92400e;
+  }
+}
+
 .btn-primary,
 .btn-secondary,
 .btn-success,

@@ -1,0 +1,55 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { environment } from '../../../environments/environment';
+import { SupportService } from './support.service';
+
+describe('SupportService', () => {
+  let service: SupportService;
+  let httpMock: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()]
+    });
+
+    service = TestBed.inject(SupportService);
+    httpMock = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    httpMock.verify();
+  });
+
+  it('should toggle current support availability via PATCH', () => {
+    service.updateMyAvailability(false).subscribe();
+
+    const req = httpMock.expectOne(`${environment.apiBaseUrl}/support/me/availability`);
+    expect(req.request.method).toBe('PATCH');
+    expect(req.request.body).toEqual({ isAvailable: false });
+    req.flush({ success: true, message: 'ok', data: null });
+  });
+
+  it('should update member config and capacity settings via PUT', () => {
+    service
+      .updateMemberConfig(10, {
+        isAvailable: true,
+        isEligibleForAutoAssign: true,
+        maxActiveTickets: 4,
+        specialtyCategory: 'Network'
+      })
+      .subscribe();
+
+    const memberReq = httpMock.expectOne(`${environment.apiBaseUrl}/support/members/10`);
+    expect(memberReq.request.method).toBe('PUT');
+    memberReq.flush({ success: true, message: 'ok', data: null });
+
+    service
+      .updateCapacitySettings({ defaultSupportCapacity: 3, autoAssignmentEnabled: true })
+      .subscribe();
+
+    const settingsReq = httpMock.expectOne(`${environment.apiBaseUrl}/support/settings`);
+    expect(settingsReq.request.method).toBe('PUT');
+    settingsReq.flush({ success: true, message: 'ok', data: null });
+  });
+});

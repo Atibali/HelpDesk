@@ -1,0 +1,86 @@
+using HelpDesk.Api.Authorization;
+using HelpDesk.Api.Extensions;
+using HelpDesk.Application.Common.Models;
+using HelpDesk.Application.Features.Support;
+using HelpDesk.Domain.Enums;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace HelpDesk.Api.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+[Authorize]
+public sealed class SupportController(ISupportEligibilityService supportService) : ControllerBase
+{
+    [HttpGet]
+    [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
+    [ProducesResponseType(typeof(ApiResponse<SupportOverviewDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetOverview(CancellationToken cancellationToken)
+    {
+        var result = await supportService.GetOverviewAsync(cancellationToken);
+        return this.ToActionResult(result);
+    }
+
+    [HttpGet("eligible")]
+    [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<SupportMemberStatusDto>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetEligible(
+        [FromQuery] TicketCategory? category,
+        CancellationToken cancellationToken)
+    {
+        var candidates = await supportService.GetEligibleCandidatesAsync(category, cancellationToken);
+        return Ok(new ApiResponse<IReadOnlyList<SupportMemberStatusDto>>(true, "Eligible support members retrieved.", candidates));
+    }
+
+    [HttpGet("me")]
+    [Authorize(Roles = nameof(UserRole.SupportTeam))]
+    [ProducesResponseType(typeof(ApiResponse<SupportMemberStatusDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetMyStatus(CancellationToken cancellationToken)
+    {
+        var result = await supportService.GetMyStatusAsync(this.GetCurrentUser().UserId, cancellationToken);
+        return this.ToActionResult(result);
+    }
+
+    [HttpPatch("me/availability")]
+    [Authorize(Roles = nameof(UserRole.SupportTeam))]
+    [ProducesResponseType(typeof(ApiResponse<SupportMemberStatusDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateMyAvailability(
+        [FromBody] UpdateAvailabilityRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await supportService.UpdateMyAvailabilityAsync(
+            this.GetCurrentUser().UserId,
+            request.IsAvailable,
+            cancellationToken);
+
+        return this.ToActionResult(result);
+    }
+
+    [HttpPut("members/{userId:int}")]
+    [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
+    [ProducesResponseType(typeof(ApiResponse<SupportMemberStatusDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateMemberConfig(
+        int userId,
+        [FromBody] UpdateSupportMemberConfigRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await supportService.UpdateMemberConfigAsync(userId, request, cancellationToken);
+        return this.ToActionResult(result);
+    }
+
+    [HttpPut("settings")]
+    [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
+    [ProducesResponseType(typeof(ApiResponse<SupportCapacitySummaryDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateSettings(
+        [FromBody] UpdateSupportSettingsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await supportService.UpdateCapacitySettingsAsync(
+            request,
+            this.GetCurrentUser().UserId,
+            cancellationToken);
+
+        return this.ToActionResult(result);
+    }
+}
