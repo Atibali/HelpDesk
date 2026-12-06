@@ -123,6 +123,12 @@ npx ng build --configuration development
 npx ng test --watch=false
 ```
 
+## GitHub Actions
+
+The `CI` workflow runs on every branch push and on pull requests targeting `main`. It restores, builds, and tests the .NET solution, then installs dependencies from the frontend lockfile and runs the Angular production build and unit tests. It does not deploy the application.
+
+To require these checks before merging, configure branch protection or a ruleset for `main` and mark **Backend build and tests** and **Frontend build and tests** as required status checks.
+
 ---
 
 ## Development Seed Accounts

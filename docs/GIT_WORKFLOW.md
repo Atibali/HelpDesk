@@ -71,10 +71,13 @@ docs(architecture): document clean architecture layers and database schema
    - Backend builds with 0 errors and unit tests pass (`cd backend && dotnet build && dotnet test`)
    - Frontend builds and unit tests pass (`cd frontend && npx ng build --configuration development && npx ng test --watch=false`)
    - End-to-end API + UI flow tested manually or via automated tests
+   - GitHub Actions CI passes for the pull request (backend build/tests and frontend production build/tests)
 4. **Check `git status` and staged diff** to confirm no secrets are included:
    - Never commit `.env`, `appsettings.Development.json`, `appsettings.*.local.json`, or uploaded storage files (`Storage/`, `Uploads/`).
    - Commit templates (`.env.example`, `appsettings.Development.example.json`) instead of real credentials.
 5. **Commit & merge** back to `main` after review/validation.
+
+Configure branch protection or a ruleset for `main` to require both **Backend build and tests** and **Frontend build and tests** before merging.
 
 ---
 
