@@ -28,29 +28,9 @@
           {{ ticket.ticketNumber }}
         </div>
 
-        <div class="success-details">
-          <span>Status</span>
-          <strong>{{ ticket.status }}</strong>
-        </div>
-
-        <div class="success-details">
-          <span>Category</span>
-          <strong>{{ ticket.category }}</strong>
-        </div>
-
-        <div class="success-details">
-          <span>Priority</span>
-          <strong>{{ ticket.priority }}</strong>
-        </div>
-
         @if (attachmentWarning(); as warn) {
           <div class="attachment-warn" role="alert">{{ warn }}</div>
         }
-
-        <app-ticket-attachments
-          [ticketId]="ticket.id"
-          [initialAttachments]="uploadedAttachments()"
-        />
 
         <div class="success-actions">
           <a class="view-ticket-link" [routerLink]="['/tickets', ticket.id]">

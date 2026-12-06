@@ -5,12 +5,10 @@ import { RouterLink } from '@angular/router';
 import {
   CreateTicketRequest,
   CreateTicketResponse,
-  TicketAttachment,
   TicketCategory,
   TicketPriority
 } from '../../../core/models/ticket.model';
 import { TicketService } from '../../../core/services/ticket.service';
-import { TicketAttachmentsComponent } from '../../../shared/components/ticket-attachments/ticket-attachments.component';
 import {
   formatFileSize,
   getFileExtension,
@@ -21,7 +19,7 @@ import {
 @Component({
   selector: 'app-create-ticket',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, TicketAttachmentsComponent],
+  imports: [ReactiveFormsModule, RouterLink],
   templateUrl: './create-ticket.component.html',
   styleUrl: './create-ticket.component.scss'
 })
@@ -36,7 +34,6 @@ export class CreateTicketComponent {
   protected readonly isDragging = signal(false);
   protected readonly selectedFiles = signal<File[]>([]);
   protected readonly createdTicket = signal<CreateTicketResponse | null>(null);
-  protected readonly uploadedAttachments = signal<TicketAttachment[]>([]);
 
   protected readonly maxFiles = MAX_FILES_PER_TICKET;
   protected readonly formatSize = formatFileSize;
@@ -121,7 +118,6 @@ export class CreateTicketComponent {
     this.errorMessage.set(null);
     this.attachmentWarning.set(null);
     this.createdTicket.set(null);
-    this.uploadedAttachments.set([]);
 
     if (this.ticketForm.invalid) {
       this.ticketForm.markAllAsTouched();
@@ -154,16 +150,16 @@ export class CreateTicketComponent {
         const ticket = response.data;
 
         if (filesToUpload.length === 0) {
-          this.finishTicketCreation(ticket, []);
+          this.finishTicketCreation(ticket);
           return;
         }
 
         this.ticketService.uploadAttachments(ticket.id, filesToUpload).subscribe({
-          next: (uploadRes) => {
-            this.finishTicketCreation(ticket, uploadRes.data ?? []);
+          next: () => {
+            this.finishTicketCreation(ticket);
           },
           error: (uploadErr: HttpErrorResponse) => {
-            this.finishTicketCreation(ticket, []);
+            this.finishTicketCreation(ticket);
             this.attachmentWarning.set(
               uploadErr.error?.message ??
                 'Ticket was created, but attachments failed to upload. You can retry below.'
@@ -188,11 +184,9 @@ export class CreateTicketComponent {
   }
 
   private finishTicketCreation(
-    ticket: CreateTicketResponse,
-    attachments: TicketAttachment[]
+    ticket: CreateTicketResponse
   ): void {
     this.createdTicket.set(ticket);
-    this.uploadedAttachments.set(attachments);
     this.selectedFiles.set([]);
     this.fileSelectionError.set(null);
 
