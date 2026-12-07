@@ -1,7 +1,11 @@
+import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { forkJoin } from 'rxjs';
 import {
+  AssignmentQueueOverview,
   SupportCapacitySummary,
   SupportMemberStatus
 } from '../../core/models/support.model';
@@ -12,7 +16,7 @@ import { SupportService } from '../../core/services/support.service';
 @Component({
   selector: 'app-support-capacity',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink, DatePipe],
   templateUrl: './support-capacity.component.html',
   styleUrl: './support-capacity.component.scss'
 })
@@ -23,12 +27,14 @@ export class SupportCapacityComponent implements OnInit {
   protected readonly isAdmin = computed(() => this.authService.userRole() === 'Admin');
   protected readonly loading = signal(true);
   protected readonly saving = signal(false);
+  protected readonly processingQueue = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly successMessage = signal<string | null>(null);
 
   protected readonly myStatus = signal<SupportMemberStatus | null>(null);
   protected readonly summary = signal<SupportCapacitySummary | null>(null);
   protected readonly members = signal<SupportMemberStatus[]>([]);
+  protected readonly queueOverview = signal<AssignmentQueueOverview | null>(null);
 
   protected defaultCapacityInput = 3;
   protected autoAssignInput = true;
@@ -50,14 +56,18 @@ export class SupportCapacityComponent implements OnInit {
     this.errorMessage.set(null);
 
     if (this.isAdmin()) {
-      this.supportService.getOverview().subscribe({
-        next: (res) => {
-          if (res.data) {
-            this.summary.set(res.data.summary);
-            this.members.set(res.data.members);
-            this.defaultCapacityInput = res.data.summary.defaultSupportCapacity;
-            this.autoAssignInput = res.data.summary.autoAssignmentEnabled;
+      forkJoin({
+        overview: this.supportService.getOverview(),
+        queue: this.supportService.getQueueOverview()
+      }).subscribe({
+        next: ({ overview, queue }) => {
+          if (overview.data) {
+            this.summary.set(overview.data.summary);
+            this.members.set(overview.data.members);
+            this.defaultCapacityInput = overview.data.summary.defaultSupportCapacity;
+            this.autoAssignInput = overview.data.summary.autoAssignmentEnabled;
           }
+          this.queueOverview.set(queue.data);
           this.loading.set(false);
         },
         error: (err: unknown) => {
@@ -125,6 +135,26 @@ export class SupportCapacityComponent implements OnInit {
           this.saving.set(false);
         }
       });
+  }
+
+  protected processWaitingQueue(): void {
+    if (this.processingQueue()) return;
+
+    this.processingQueue.set(true);
+    this.errorMessage.set(null);
+    this.successMessage.set(null);
+
+    this.supportService.processQueue().subscribe({
+      next: (res) => {
+        this.successMessage.set(res.message);
+        this.processingQueue.set(false);
+        this.loadData();
+      },
+      error: (err: unknown) => {
+        this.errorMessage.set(this.extractError(err, 'Unable to process waiting queue.'));
+        this.processingQueue.set(false);
+      }
+    });
   }
 
   protected openEditMember(member: SupportMemberStatus): void {

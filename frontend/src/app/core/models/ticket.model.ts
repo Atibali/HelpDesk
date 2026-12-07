@@ -33,6 +33,20 @@ export interface CreateTicketResponse {
   priority: string;
   status: string;
   createdAtUtc: string;
+  assignmentState?: string;
+  assignedToName?: string | null;
+}
+
+export interface AssignmentLogItem {
+  id: number;
+  ticketId: number;
+  ticketNumber: string;
+  eventType: string;
+  assignedToName: string | null;
+  previousAssignedToName: string | null;
+  reason: string | null;
+  supportWorkloadAtTime: number | null;
+  createdAtUtc: string;
 }
 
 export interface TicketAttachment {
@@ -106,6 +120,7 @@ export interface TicketDetail {
   assignedAtUtc: string | null;
   isQueuedForAssignment: boolean;
   assignmentState: 'Assigned' | 'Queued' | 'Unassigned' | string;
+  queuePosition: number | null;
   queuedAtUtc: string | null;
   resolutionNotes: string | null;
   resolvedByName: string | null;
@@ -124,6 +139,7 @@ export interface TicketDetail {
   availableActions: TicketAvailableActions;
   attachments: TicketAttachment[];
   comments: TicketComment[];
+  assignmentLogs: AssignmentLogItem[];
 }
 
 export interface UpdateTicketRequest {

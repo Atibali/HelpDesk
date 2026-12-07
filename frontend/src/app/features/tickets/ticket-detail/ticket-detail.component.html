@@ -265,7 +265,7 @@
                     <span class="meta-sub"> • {{ t.assignedAtUtc | date: 'short' }}</span>
                   }
                 } @else if (t.isQueuedForAssignment) {
-                  Waiting in queue
+                  Waiting in queue @if (t.queuePosition) { (Position #{{ t.queuePosition }}) }
                 } @else {
                   Not assigned yet
                 }
@@ -315,6 +315,25 @@
             }
           </dl>
         </section>
+
+        @if (t.assignmentLogs.length > 0) {
+          <section class="card">
+            <h2>Assignment Activity</h2>
+            <ul class="assign-log-list">
+              @for (log of t.assignmentLogs; track log.id) {
+                <li class="assign-log-item">
+                  <div class="assign-log-head">
+                    <span class="assign-event">{{ log.eventType }}</span>
+                    <span class="assign-time">{{ log.createdAtUtc | date: 'short' }}</span>
+                  </div>
+                  @if (log.reason) {
+                    <p class="assign-reason">{{ log.reason }}</p>
+                  }
+                </li>
+              }
+            </ul>
+          </section>
+        }
       </aside>
     </div>
   }

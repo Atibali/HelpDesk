@@ -7,5 +7,6 @@ public sealed record CreateTicketResponse(
     string Category,
     string Priority,
     string Status,
-    DateTime CreatedAtUtc
-);
+    DateTime CreatedAtUtc,
+    string AssignmentState = "Unassigned",
+    string? AssignedToName = null);

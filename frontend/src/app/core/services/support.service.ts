@@ -4,6 +4,8 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../models/api-response.model';
 import {
+  AssignmentQueueOverview,
+  QueueProcessResult,
   SupportCapacitySummary,
   SupportMemberStatus,
   SupportOverview,
@@ -53,5 +55,13 @@ export class SupportService {
     request: UpdateSupportSettingsRequest
   ): Observable<ApiResponse<SupportCapacitySummary>> {
     return this.http.put<ApiResponse<SupportCapacitySummary>>(`${this.supportUrl}/settings`, request);
+  }
+
+  getQueueOverview(): Observable<ApiResponse<AssignmentQueueOverview>> {
+    return this.http.get<ApiResponse<AssignmentQueueOverview>>(`${this.supportUrl}/queue`);
+  }
+
+  processQueue(): Observable<ApiResponse<QueueProcessResult>> {
+    return this.http.post<ApiResponse<QueueProcessResult>>(`${this.supportUrl}/queue/process`, {});
   }
 }

@@ -1,4 +1,4 @@
-import { TicketCategory } from './ticket.model';
+import { AssignmentLogItem, TicketCategory } from './ticket.model';
 
 export interface SupportMemberStatus {
   userId: number;
@@ -42,4 +42,34 @@ export interface UpdateSupportMemberConfigRequest {
 export interface UpdateSupportSettingsRequest {
   defaultSupportCapacity: number;
   autoAssignmentEnabled: boolean;
+}
+
+export interface QueuedTicket {
+  queuePosition: number;
+  ticketId: number;
+  ticketNumber: string;
+  title: string;
+  category: string;
+  priority: string;
+  departmentName: string;
+  createdByName: string;
+  queuedAtUtc: string;
+  createdAtUtc: string;
+}
+
+export interface AssignmentQueueOverview {
+  autoAssignmentEnabled: boolean;
+  queuedCount: number;
+  criticalQueuedCount: number;
+  highQueuedCount: number;
+  mediumQueuedCount: number;
+  lowQueuedCount: number;
+  queuedTickets: QueuedTicket[];
+  recentAssignmentLogs: AssignmentLogItem[];
+}
+
+export interface QueueProcessResult {
+  processedCount: number;
+  assignedCount: number;
+  remainingQueuedCount: number;
 }

@@ -1,5 +1,6 @@
 using HelpDesk.Application.Common.Interfaces;
 using HelpDesk.Application.Common.Models;
+using HelpDesk.Application.Features.Support;
 using HelpDesk.Application.Features.Tickets;
 using HelpDesk.Domain.Entities;
 using HelpDesk.Domain.Enums;
@@ -10,7 +11,8 @@ namespace HelpDesk.Infrastructure.Features.Tickets;
 
 public sealed class TicketService(
     IHelpDeskDbContext dbContext,
-    HelpDeskDbContext sqlDbContext) : ITicketService
+    HelpDeskDbContext sqlDbContext,
+    ITicketAssignmentService? assignmentService = null) : ITicketService
 {
     public async Task<ServiceResult<CreateTicketResponse>> CreateTicketAsync(
         CreateTicketRequest request,
@@ -87,7 +89,26 @@ public sealed class TicketService(
             CreatedAtUtc = nowUtc
         });
 
+        if (assignmentService is not null)
+        {
+            await assignmentService.TryAssignTicketAsync(ticket, cancellationToken: cancellationToken);
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        string? assignedToName = null;
+        if (ticket.AssignedToUserId.HasValue)
+        {
+            assignedToName = await dbContext.Users
+                .AsNoTracking()
+                .Where(u => u.Id == ticket.AssignedToUserId.Value)
+                .Select(u => u.FullName)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+
+        var assignmentState = ticket.AssignedToUserId.HasValue
+            ? "Assigned"
+            : (ticket.IsQueuedForAssignment ? "Queued" : "Unassigned");
 
         return ServiceResult<CreateTicketResponse>.Ok(
             new CreateTicketResponse(
@@ -97,7 +118,9 @@ public sealed class TicketService(
                 ticket.Category.ToString(),
                 ticket.Priority.ToString(),
                 ticket.Status.ToString(),
-                ticket.CreatedAtUtc),
+                ticket.CreatedAtUtc,
+                assignmentState,
+                assignedToName),
             "Ticket created successfully.");
     }
 
@@ -185,7 +208,8 @@ public sealed class TicketService(
         if (!CanViewTicket(ticket, viewer))
             return ServiceResult<TicketDetailDto>.Fail("You do not have permission to view this ticket.", ServiceErrorType.Forbidden);
 
-        return ServiceResult<TicketDetailDto>.Ok(MapToDetailDto(ticket, viewer));
+        var queuePosition = await GetQueuePositionAsync(ticket, cancellationToken);
+        return ServiceResult<TicketDetailDto>.Ok(MapToDetailDto(ticket, viewer, queuePosition));
     }
 
     public async Task<ServiceResult<TicketDetailDto>> UpdateTicketAsync(
@@ -319,6 +343,11 @@ public sealed class TicketService(
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
+        if (assignmentService is not null && ticket.AssignedToUserId.HasValue)
+        {
+            await assignmentService.ProcessWaitingQueueAsync(cancellationToken);
+        }
+
         return await ReloadDetailResultAsync(ticket.Id, actor, "Ticket resolved successfully.", cancellationToken);
     }
 
@@ -364,6 +393,15 @@ public sealed class TicketService(
         AddAudit(ticket, actor, AuditActionType.Reopened, "Status",
             oldStatus.ToString(), nameof(TicketStatus.Reopened), reason, now);
 
+        if (assignmentService is not null && !await CanRetainAssigneeAsync(ticket, cancellationToken))
+        {
+            await assignmentService.TryAssignTicketAsync(
+                ticket,
+                previousAssignedUserId: ticket.AssignedToUserId,
+                isReassignment: ticket.AssignedToUserId.HasValue,
+                cancellationToken: cancellationToken);
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
 
         return await ReloadDetailResultAsync(ticket.Id, actor, "Ticket reopened successfully.", cancellationToken);
@@ -400,6 +438,11 @@ public sealed class TicketService(
             oldStatus.ToString(), nameof(TicketStatus.Closed), remarks, now);
 
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        if (assignmentService is not null && ticket.AssignedToUserId.HasValue)
+        {
+            await assignmentService.ProcessWaitingQueueAsync(cancellationToken);
+        }
 
         return await ReloadDetailResultAsync(ticket.Id, actor, "Ticket closed successfully.", cancellationToken);
     }
@@ -489,7 +532,61 @@ public sealed class TicketService(
         CancellationToken cancellationToken)
     {
         var reloaded = await LoadTicketDetailsEntityAsync(ticketId, asNoTracking: true, cancellationToken);
-        return ServiceResult<TicketDetailDto>.Ok(MapToDetailDto(reloaded!, actor), message);
+        var queuePosition = reloaded is not null ? await GetQueuePositionAsync(reloaded, cancellationToken) : null;
+        return ServiceResult<TicketDetailDto>.Ok(MapToDetailDto(reloaded!, actor, queuePosition), message);
+    }
+
+    private async Task<int?> GetQueuePositionAsync(Ticket ticket, CancellationToken cancellationToken)
+    {
+        if (!ticket.IsQueuedForAssignment || ticket.AssignedToUserId.HasValue)
+            return null;
+
+        var ticketTime = ticket.QueuedAtUtc ?? ticket.CreatedAtUtc;
+        var aheadCount = await dbContext.Tickets
+            .AsNoTracking()
+            .CountAsync(t =>
+                t.Id != ticket.Id &&
+                t.IsQueuedForAssignment &&
+                t.AssignedToUserId == null &&
+                t.Status != TicketStatus.Resolved &&
+                t.Status != TicketStatus.Closed &&
+                ((int)t.Priority > (int)ticket.Priority ||
+                 ((int)t.Priority == (int)ticket.Priority &&
+                  ((t.QueuedAtUtc ?? t.CreatedAtUtc) < ticketTime ||
+                   ((t.QueuedAtUtc ?? t.CreatedAtUtc) == ticketTime && t.Id < ticket.Id)))),
+                cancellationToken);
+
+        return aheadCount + 1;
+    }
+
+    private async Task<bool> CanRetainAssigneeAsync(Ticket ticket, CancellationToken cancellationToken)
+    {
+        if (!ticket.AssignedToUserId.HasValue)
+            return false;
+
+        var assignee = await dbContext.Users
+            .AsNoTracking()
+            .Include(u => u.SupportProfile)
+            .FirstOrDefaultAsync(u => u.Id == ticket.AssignedToUserId.Value, cancellationToken);
+
+        if (assignee is null || !assignee.IsActive || assignee.RoleId != (int)UserRole.SupportTeam)
+            return false;
+
+        var isAvailable = assignee.SupportProfile?.IsAvailable ?? true;
+        var isEligible = assignee.SupportProfile?.IsEligibleForAutoAssign ?? true;
+        if (!isAvailable || !isEligible)
+            return false;
+
+        var maxCap = assignee.SupportProfile?.MaxActiveTickets ?? 3;
+        var otherActive = await dbContext.Tickets
+            .AsNoTracking()
+            .CountAsync(t =>
+                t.Id != ticket.Id &&
+                t.AssignedToUserId == assignee.Id &&
+                SupportEligibilityService.ActiveWorkloadStatuses.Contains(t.Status),
+                cancellationToken);
+
+        return otherActive < maxCap;
     }
 
     private Task<Ticket?> LoadTicketDetailsEntityAsync(int ticketId, bool asNoTracking, CancellationToken cancellationToken)
@@ -505,10 +602,12 @@ public sealed class TicketService(
             .Include(t => t.ReviewedByUser)
             .Include(t => t.Attachments).ThenInclude(a => a.UploadedByUser)
             .Include(t => t.Comments).ThenInclude(c => c.AuthorUser).ThenInclude(u => u.Role)
+            .Include(t => t.AssignmentLogs).ThenInclude(l => l.AssignedToUser)
+            .Include(t => t.AssignmentLogs).ThenInclude(l => l.PreviousAssignedToUser)
             .FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
     }
 
-    private static TicketDetailDto MapToDetailDto(Ticket ticket, User viewer)
+    private static TicketDetailDto MapToDetailDto(Ticket ticket, User viewer, int? queuePosition = null)
     {
         var isEmployee = viewer.RoleId == (int)UserRole.Employee;
         var isNotClosed = ticket.Status != TicketStatus.Closed;
@@ -546,6 +645,21 @@ public sealed class TicketService(
                 c.CommentText, c.IsInternalNote, c.CreatedAtUtc))
             .ToList();
 
+        var assignmentLogs = ticket.AssignmentLogs
+            .OrderByDescending(l => l.CreatedAtUtc)
+            .ThenByDescending(l => l.Id)
+            .Select(l => new AssignmentLogItemDto(
+                l.Id,
+                l.TicketId,
+                ticket.TicketNumber,
+                l.EventType.ToString(),
+                l.AssignedToUser?.FullName,
+                l.PreviousAssignedToUser?.FullName,
+                l.Reason,
+                l.SupportWorkloadAtTime,
+                l.CreatedAtUtc))
+            .ToList();
+
         return new TicketDetailDto(
             ticket.Id,
             ticket.TicketNumber,
@@ -564,6 +678,7 @@ public sealed class TicketService(
             ticket.AssignedAtUtc,
             ticket.IsQueuedForAssignment,
             ticket.AssignedToUserId.HasValue ? "Assigned" : (ticket.IsQueuedForAssignment ? "Queued" : "Unassigned"),
+            queuePosition,
             ticket.QueuedAtUtc,
             ticket.ResolutionNotes,
             ticket.ResolvedByUser?.FullName,
@@ -581,7 +696,8 @@ public sealed class TicketService(
             canDeleteAttachments,
             actions,
             attachments,
-            comments);
+            comments,
+            assignmentLogs);
     }
 
     private void AddAudit(

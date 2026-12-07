@@ -28,6 +28,24 @@
           {{ ticket.ticketNumber }}
         </div>
 
+        <div class="success-details">
+          <span>Status</span>
+          <strong>{{ ticket.status }}</strong>
+        </div>
+
+        <div class="success-details">
+          <span>Assignment</span>
+          <strong>
+            @if (ticket.assignedToName) {
+              Assigned to {{ ticket.assignedToName }}
+            } @else if (ticket.assignmentState === 'Queued') {
+              In priority waiting queue
+            } @else {
+              {{ ticket.assignmentState || 'Unassigned' }}
+            }
+          </strong>
+        </div>
+
         @if (attachmentWarning(); as warn) {
           <div class="attachment-warn" role="alert">{{ warn }}</div>
         }

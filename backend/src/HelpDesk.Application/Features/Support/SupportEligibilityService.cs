@@ -7,7 +7,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HelpDesk.Application.Features.Support;
 
-public sealed class SupportEligibilityService(IHelpDeskDbContext dbContext) : ISupportEligibilityService
+public sealed class SupportEligibilityService(
+    IHelpDeskDbContext dbContext,
+    ITicketAssignmentService? assignmentService = null) : ISupportEligibilityService
 {
     public static readonly TicketStatus[] ActiveWorkloadStatuses =
     [
@@ -89,6 +91,11 @@ public sealed class SupportEligibilityService(IHelpDeskDbContext dbContext) : IS
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
+        if (isAvailable && assignmentService is not null)
+        {
+            await assignmentService.ProcessWaitingQueueAsync(cancellationToken);
+        }
+
         var updated = (await BuildMemberStatusesAsync(defaultCap, cancellationToken, userId)).First();
         var msg = isAvailable ? "You are now marked available for ticket assignments." : "You are now marked unavailable.";
         return ServiceResult<SupportMemberStatusDto>.Ok(updated, msg);
@@ -140,6 +147,11 @@ public sealed class SupportEligibilityService(IHelpDeskDbContext dbContext) : IS
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
+        if (request.IsAvailable && request.IsEligibleForAutoAssign && assignmentService is not null)
+        {
+            await assignmentService.ProcessWaitingQueueAsync(cancellationToken);
+        }
+
         var (defaultCap, _) = await LoadSettingsAsync(cancellationToken);
         var updated = (await BuildMemberStatusesAsync(defaultCap, cancellationToken, userId)).First();
         return ServiceResult<SupportMemberStatusDto>.Ok(updated, "Support member configuration updated.");
@@ -168,6 +180,11 @@ public sealed class SupportEligibilityService(IHelpDeskDbContext dbContext) : IS
             cancellationToken);
 
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        if (request.AutoAssignmentEnabled && assignmentService is not null)
+        {
+            await assignmentService.ProcessWaitingQueueAsync(cancellationToken);
+        }
 
         var overview = await GetOverviewAsync(cancellationToken);
         return ServiceResult<SupportCapacitySummaryDto>.Ok(

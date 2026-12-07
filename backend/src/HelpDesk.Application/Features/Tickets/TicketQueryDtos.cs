@@ -1,3 +1,4 @@
+using HelpDesk.Application.Features.Support;
 using HelpDesk.Domain.Enums;
 
 namespace HelpDesk.Application.Features.Tickets;
@@ -63,6 +64,7 @@ public sealed record TicketDetailDto(
     DateTime? AssignedAtUtc,
     bool IsQueuedForAssignment,
     string AssignmentState,
+    int? QueuePosition,
     DateTime? QueuedAtUtc,
     string? ResolutionNotes,
     string? ResolvedByName,
@@ -80,4 +82,5 @@ public sealed record TicketDetailDto(
     bool CanDeleteAttachments,
     TicketAvailableActionsDto AvailableActions,
     IReadOnlyList<TicketAttachmentDto> Attachments,
-    IReadOnlyList<TicketCommentDto> Comments);
+    IReadOnlyList<TicketCommentDto> Comments,
+    IReadOnlyList<AssignmentLogItemDto> AssignmentLogs);

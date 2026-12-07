@@ -108,6 +108,105 @@
         </div>
       }
     </section>
+
+    @if (queueOverview(); as q) {
+      <section class="panel queue-card">
+        <div class="queue-header">
+          <div>
+            <h2>Priority Waiting Queue ({{ q.queuedCount }})</h2>
+            <p class="queue-sub">
+              Critical: {{ q.criticalQueuedCount }} • High: {{ q.highQueuedCount }} •
+              Medium: {{ q.mediumQueuedCount }} • Low: {{ q.lowQueuedCount }}
+            </p>
+          </div>
+          <button
+            type="button"
+            class="btn-primary"
+            [disabled]="processingQueue() || q.queuedCount === 0"
+            (click)="processWaitingQueue()"
+          >
+            {{ processingQueue() ? 'Processing...' : 'Process Queue Now' }}
+          </button>
+        </div>
+
+        @if (q.queuedTickets.length === 0) {
+          <div class="state-box">No tickets are waiting for assignment.</div>
+        } @else {
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Pos</th>
+                  <th>Ticket</th>
+                  <th>Priority</th>
+                  <th>Subject</th>
+                  <th>Requester</th>
+                  <th>Queued</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (qt of q.queuedTickets; track qt.ticketId) {
+                  <tr>
+                    <td><strong>#{{ qt.queuePosition }}</strong></td>
+                    <td>
+                      <a class="ticket-link" [routerLink]="['/tickets', qt.ticketId]">
+                        {{ qt.ticketNumber }}
+                      </a>
+                    </td>
+                    <td>
+                      <span class="priority-pill" [attr.data-priority]="qt.priority">{{ qt.priority }}</span>
+                    </td>
+                    <td>
+                      <div class="primary-cell">{{ qt.title }}</div>
+                      <div class="secondary-cell">{{ qt.category }}</div>
+                    </td>
+                    <td>
+                      <div>{{ qt.createdByName }}</div>
+                      <div class="secondary-cell">{{ qt.departmentName }}</div>
+                    </td>
+                    <td>{{ qt.queuedAtUtc | date: 'short' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      @if (q.recentAssignmentLogs.length > 0) {
+        <section class="panel settings-card">
+          <h2>Recent Assignment Activity</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ticket</th>
+                  <th>Event</th>
+                  <th>Assigned To</th>
+                  <th>Reason</th>
+                  <th>Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (log of q.recentAssignmentLogs; track log.id) {
+                  <tr>
+                    <td>
+                      <a class="ticket-link" [routerLink]="['/tickets', log.ticketId]">
+                        {{ log.ticketNumber }}
+                      </a>
+                    </td>
+                    <td><span class="event-pill">{{ log.eventType }}</span></td>
+                    <td>{{ log.assignedToName ?? '—' }}</td>
+                    <td>{{ log.reason ?? '—' }}</td>
+                    <td>{{ log.createdAtUtc | date: 'short' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
+    }
   } @else if (myStatus(); as me) {
     <section class="panel my-card">
       <div class="my-header">

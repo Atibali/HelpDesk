@@ -11,7 +11,9 @@ namespace HelpDesk.Api.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize]
-public sealed class SupportController(ISupportEligibilityService supportService) : ControllerBase
+public sealed class SupportController(
+    ISupportEligibilityService supportService,
+    ITicketAssignmentService assignmentService) : ControllerBase
 {
     [HttpGet]
     [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
@@ -81,6 +83,24 @@ public sealed class SupportController(ISupportEligibilityService supportService)
             this.GetCurrentUser().UserId,
             cancellationToken);
 
+        return this.ToActionResult(result);
+    }
+
+    [HttpGet("queue")]
+    [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
+    [ProducesResponseType(typeof(ApiResponse<AssignmentQueueOverviewDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetQueue(CancellationToken cancellationToken)
+    {
+        var result = await assignmentService.GetQueueOverviewAsync(cancellationToken);
+        return this.ToActionResult(result);
+    }
+
+    [HttpPost("queue/process")]
+    [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
+    [ProducesResponseType(typeof(ApiResponse<QueueProcessResultDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ProcessQueue(CancellationToken cancellationToken)
+    {
+        var result = await assignmentService.ProcessWaitingQueueAsync(cancellationToken);
         return this.ToActionResult(result);
     }
 }

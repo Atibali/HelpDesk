@@ -49,6 +49,7 @@ public static class DependencyInjection
         services.AddScoped<ITicketService, TicketService>();
         services.AddScoped<ITicketAttachmentService, TicketAttachmentService>();
         services.AddScoped<ISupportEligibilityService, SupportEligibilityService>();
+        services.AddScoped<ITicketAssignmentService, TicketAssignmentService>();
         
         return services;
     }

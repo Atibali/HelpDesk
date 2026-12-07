@@ -52,4 +52,16 @@ describe('SupportService', () => {
     expect(settingsReq.request.method).toBe('PUT');
     settingsReq.flush({ success: true, message: 'ok', data: null });
   });
+
+  it('should fetch and process the assignment queue', () => {
+    service.getQueueOverview().subscribe();
+    const getReq = httpMock.expectOne(`${environment.apiBaseUrl}/support/queue`);
+    expect(getReq.request.method).toBe('GET');
+    getReq.flush({ success: true, message: 'ok', data: null });
+
+    service.processQueue().subscribe();
+    const postReq = httpMock.expectOne(`${environment.apiBaseUrl}/support/queue/process`);
+    expect(postReq.request.method).toBe('POST');
+    postReq.flush({ success: true, message: 'ok', data: null });
+  });
 });
