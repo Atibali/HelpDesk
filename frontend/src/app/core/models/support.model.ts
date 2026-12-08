@@ -73,3 +73,41 @@ export interface QueueProcessResult {
   assignedCount: number;
   remainingQueuedCount: number;
 }
+
+export interface SupportWorkloadStats {
+  activeCount: number;
+  assignedCount: number;
+  inProgressCount: number;
+  reopenedCount: number;
+  resolvedCount: number;
+  closedCount: number;
+  criticalActiveCount: number;
+  highActiveCount: number;
+  utilizationPercent: number;
+}
+
+export interface SupportAssignedTicket {
+  id: number;
+  ticketNumber: string;
+  title: string;
+  category: string;
+  priority: string;
+  status: string;
+  departmentName: string;
+  createdByName: string;
+  createdAtUtc: string;
+  updatedAtUtc: string | null;
+  assignedAtUtc: string | null;
+  attachmentCount: number;
+  commentCount: number;
+  canStartWork: boolean;
+  canResolve: boolean;
+  canClose: boolean;
+  canComment: boolean;
+}
+
+export interface SupportDashboard {
+  profile: SupportMemberStatus;
+  workload: SupportWorkloadStats;
+  assignedTickets: SupportAssignedTicket[];
+}

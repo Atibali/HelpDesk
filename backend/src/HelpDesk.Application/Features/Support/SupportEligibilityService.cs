@@ -1,5 +1,6 @@
 using HelpDesk.Application.Common.Interfaces;
 using HelpDesk.Application.Common.Models;
+using HelpDesk.Application.Features.Tickets;
 using HelpDesk.Domain.Constants;
 using HelpDesk.Domain.Entities;
 using HelpDesk.Domain.Enums;
@@ -50,6 +51,101 @@ public sealed class SupportEligibilityService(
         }
 
         return ServiceResult<SupportMemberStatusDto>.Ok(me);
+    }
+
+    public async Task<ServiceResult<SupportDashboardDto>> GetMyDashboardAsync(
+        int userId,
+        CancellationToken cancellationToken = default)
+    {
+        var profileResult = await GetMyStatusAsync(userId, cancellationToken);
+        if (!profileResult.Succeeded)
+            return ServiceResult<SupportDashboardDto>.Fail(profileResult.Message, profileResult.ErrorType);
+
+        var profile = profileResult.Data!;
+        var assignedTickets = await LoadAssignedTicketsAsync(userId, cancellationToken);
+
+        var activeTickets = assignedTickets
+            .Where(t => t.Status is nameof(TicketStatus.Assigned) or nameof(TicketStatus.InProgress) or nameof(TicketStatus.Reopened))
+            .ToList();
+
+        var utilization = profile.MaxActiveTickets > 0
+            ? Math.Round((double)activeTickets.Count / profile.MaxActiveTickets * 100, 1)
+            : 0;
+
+        var workload = new SupportWorkloadStatsDto(
+            ActiveCount: activeTickets.Count,
+            AssignedCount: assignedTickets.Count(t => t.Status == nameof(TicketStatus.Assigned)),
+            InProgressCount: assignedTickets.Count(t => t.Status == nameof(TicketStatus.InProgress)),
+            ReopenedCount: assignedTickets.Count(t => t.Status == nameof(TicketStatus.Reopened)),
+            ResolvedCount: assignedTickets.Count(t => t.Status == nameof(TicketStatus.Resolved)),
+            ClosedCount: assignedTickets.Count(t => t.Status == nameof(TicketStatus.Closed)),
+            CriticalActiveCount: activeTickets.Count(t => t.Priority == nameof(TicketPriority.Critical)),
+            HighActiveCount: activeTickets.Count(t => t.Priority == nameof(TicketPriority.High)),
+            UtilizationPercent: Math.Min(100, utilization));
+
+        return ServiceResult<SupportDashboardDto>.Ok(new SupportDashboardDto(profile, workload, assignedTickets));
+    }
+
+    public async Task<ServiceResult<IReadOnlyList<SupportAssignedTicketDto>>> GetMyAssignedTicketsAsync(
+        int userId,
+        CancellationToken cancellationToken = default)
+    {
+        var profileResult = await GetMyStatusAsync(userId, cancellationToken);
+        if (!profileResult.Succeeded)
+            return ServiceResult<IReadOnlyList<SupportAssignedTicketDto>>.Fail(profileResult.Message, profileResult.ErrorType);
+
+        var tickets = await LoadAssignedTicketsAsync(userId, cancellationToken);
+        return ServiceResult<IReadOnlyList<SupportAssignedTicketDto>>.Ok(tickets);
+    }
+
+    private async Task<IReadOnlyList<SupportAssignedTicketDto>> LoadAssignedTicketsAsync(
+        int userId,
+        CancellationToken cancellationToken)
+    {
+        var rows = await dbContext.Tickets
+            .AsNoTracking()
+            .Where(t => t.AssignedToUserId == userId)
+            .Select(t => new
+            {
+                t.Id,
+                t.TicketNumber,
+                t.Title,
+                t.Category,
+                t.Priority,
+                t.Status,
+                DepartmentName = t.Department.Name,
+                CreatedByName = t.CreatedByUser.FullName,
+                t.CreatedAtUtc,
+                t.UpdatedAtUtc,
+                t.AssignedAtUtc,
+                AttachmentCount = t.Attachments.Count,
+                CommentCount = t.Comments.Count
+            })
+            .ToListAsync(cancellationToken);
+
+        return rows
+            .OrderBy(t => ActiveWorkloadStatuses.Contains(t.Status) ? 0 : 1)
+            .ThenByDescending(t => t.Priority)
+            .ThenByDescending(t => t.UpdatedAtUtc ?? t.CreatedAtUtc)
+            .Select(t => new SupportAssignedTicketDto(
+                Id: t.Id,
+                TicketNumber: t.TicketNumber,
+                Title: t.Title,
+                Category: t.Category.ToString(),
+                Priority: t.Priority.ToString(),
+                Status: t.Status.ToString(),
+                DepartmentName: t.DepartmentName,
+                CreatedByName: t.CreatedByName,
+                CreatedAtUtc: t.CreatedAtUtc,
+                UpdatedAtUtc: t.UpdatedAtUtc,
+                AssignedAtUtc: t.AssignedAtUtc,
+                AttachmentCount: t.AttachmentCount,
+                CommentCount: t.CommentCount,
+                CanStartWork: TicketWorkflowRules.CanTransition(t.Status, TicketStatus.InProgress),
+                CanResolve: TicketWorkflowRules.CanTransition(t.Status, TicketStatus.Resolved),
+                CanClose: t.Status == TicketStatus.Resolved && TicketWorkflowRules.CanTransition(t.Status, TicketStatus.Closed),
+                CanComment: t.Status != TicketStatus.Closed))
+            .ToList();
     }
 
     public async Task<ServiceResult<SupportMemberStatusDto>> UpdateMyAvailabilityAsync(

@@ -48,7 +48,8 @@ export class MainLayoutComponent implements OnInit {
   });
 
   private readonly allNavItems: NavItem[] = [
-    { label: 'Dashboard', route: '/dashboard' },
+    { label: 'Dashboard', route: '/dashboard', roles: ['Employee', 'ReportingHead', 'Admin'] },
+    { label: 'Support Dashboard', route: '/support-dashboard', roles: ['SupportTeam'] },
     { label: 'Tickets', route: '/tickets' },
     { label: 'New Ticket', route: '/tickets/new' },
     { label: 'Availability', route: '/support-capacity', roles: ['SupportTeam'] },

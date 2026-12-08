@@ -6,7 +6,9 @@ import { ApiResponse } from '../models/api-response.model';
 import {
   AssignmentQueueOverview,
   QueueProcessResult,
+  SupportAssignedTicket,
   SupportCapacitySummary,
+  SupportDashboard,
   SupportMemberStatus,
   SupportOverview,
   UpdateSupportMemberConfigRequest,
@@ -33,6 +35,14 @@ export class SupportService {
 
   getMyStatus(): Observable<ApiResponse<SupportMemberStatus>> {
     return this.http.get<ApiResponse<SupportMemberStatus>>(`${this.supportUrl}/me`);
+  }
+
+  getMyDashboard(): Observable<ApiResponse<SupportDashboard>> {
+    return this.http.get<ApiResponse<SupportDashboard>>(`${this.supportUrl}/dashboard`);
+  }
+
+  getMyAssignedTickets(): Observable<ApiResponse<SupportAssignedTicket[]>> {
+    return this.http.get<ApiResponse<SupportAssignedTicket[]>>(`${this.supportUrl}/assigned-tickets`);
   }
 
   updateMyAvailability(isAvailable: boolean): Observable<ApiResponse<SupportMemberStatus>> {

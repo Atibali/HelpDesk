@@ -123,4 +123,50 @@ public sealed class SupportEligibilityServiceTests
         var candidates = await sut.GetEligibleCandidatesAsync();
         Assert.Empty(candidates);
     }
+
+    [Fact]
+    public async Task GetMyDashboardAsync_ReturnsWorkloadStatsAssignedTicketsAndPermittedActions()
+    {
+        await using var db = CreateDb();
+        var sut = new SupportEligibilityService(db);
+
+        var result = await sut.GetMyDashboardAsync(10);
+
+        Assert.True(result.Succeeded);
+        var dashboard = result.Data!;
+        Assert.Equal("Support A", dashboard.Profile.FullName);
+        Assert.Equal(2, dashboard.Workload.ActiveCount);
+        Assert.Equal(1, dashboard.Workload.AssignedCount);
+        Assert.Equal(1, dashboard.Workload.InProgressCount);
+        Assert.Equal(1, dashboard.Workload.ResolvedCount);
+        Assert.Equal(100, dashboard.Workload.UtilizationPercent);
+
+        Assert.Equal(3, dashboard.AssignedTickets.Count);
+        var assigned = dashboard.AssignedTickets.Single(t => t.Id == 1);
+        Assert.True(assigned.CanStartWork);
+        Assert.True(assigned.CanResolve);
+        Assert.False(assigned.CanClose);
+
+        var inProgress = dashboard.AssignedTickets.Single(t => t.Id == 2);
+        Assert.False(inProgress.CanStartWork);
+        Assert.True(inProgress.CanResolve);
+        Assert.False(inProgress.CanClose);
+
+        var resolved = dashboard.AssignedTickets.Single(t => t.Id == 3);
+        Assert.False(resolved.CanStartWork);
+        Assert.False(resolved.CanResolve);
+        Assert.True(resolved.CanClose);
+        Assert.Equal("TKT-3", dashboard.AssignedTickets.Last().TicketNumber);
+    }
+
+    [Fact]
+    public async Task GetMyDashboardAsync_WhenNotSupportTeam_ReturnsNotFound()
+    {
+        await using var db = CreateDb();
+        var sut = new SupportEligibilityService(db);
+
+        var result = await sut.GetMyDashboardAsync(1);
+        Assert.False(result.Succeeded);
+        Assert.Equal(ServiceErrorType.NotFound, result.ErrorType);
+    }
 }

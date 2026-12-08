@@ -64,4 +64,16 @@ describe('SupportService', () => {
     expect(postReq.request.method).toBe('POST');
     postReq.flush({ success: true, message: 'ok', data: null });
   });
+
+  it('should fetch support dashboard and assigned tickets', () => {
+    service.getMyDashboard().subscribe();
+    const dashReq = httpMock.expectOne(`${environment.apiBaseUrl}/support/dashboard`);
+    expect(dashReq.request.method).toBe('GET');
+    dashReq.flush({ success: true, message: 'ok', data: null });
+
+    service.getMyAssignedTickets().subscribe();
+    const ticketsReq = httpMock.expectOne(`${environment.apiBaseUrl}/support/assigned-tickets`);
+    expect(ticketsReq.request.method).toBe('GET');
+    ticketsReq.flush({ success: true, message: 'ok', data: [] });
+  });
 });

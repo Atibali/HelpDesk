@@ -44,6 +44,24 @@ public sealed class SupportController(
         return this.ToActionResult(result);
     }
 
+    [HttpGet("dashboard")]
+    [Authorize(Roles = nameof(UserRole.SupportTeam))]
+    [ProducesResponseType(typeof(ApiResponse<SupportDashboardDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetMyDashboard(CancellationToken cancellationToken)
+    {
+        var result = await supportService.GetMyDashboardAsync(this.GetCurrentUser().UserId, cancellationToken);
+        return this.ToActionResult(result);
+    }
+
+    [HttpGet("assigned-tickets")]
+    [Authorize(Roles = nameof(UserRole.SupportTeam))]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<SupportAssignedTicketDto>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetMyAssignedTickets(CancellationToken cancellationToken)
+    {
+        var result = await supportService.GetMyAssignedTicketsAsync(this.GetCurrentUser().UserId, cancellationToken);
+        return this.ToActionResult(result);
+    }
+
     [HttpPatch("me/availability")]
     [Authorize(Roles = nameof(UserRole.SupportTeam))]
     [ProducesResponseType(typeof(ApiResponse<SupportMemberStatusDto>), StatusCodes.Status200OK)]

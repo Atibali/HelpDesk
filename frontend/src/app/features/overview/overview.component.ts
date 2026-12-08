@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 
 @Component({
@@ -12,6 +12,7 @@ import { AuthService } from '../../core/services/auth.service';
 })
 export class OverviewComponent implements OnInit {
   private readonly authService = inject(AuthService);
+  private readonly router = inject(Router);
 
   protected readonly currentUser = this.authService.currentUser;
 
@@ -23,6 +24,11 @@ export class OverviewComponent implements OnInit {
   ];
 
   ngOnInit(): void {
+    if (this.authService.userRole() === 'SupportTeam') {
+      void this.router.navigateByUrl('/support-dashboard', { replaceUrl: true });
+      return;
+    }
+
     // Refresh authenticated user profile in the background to ensure session state stays current.
     this.authService.fetchCurrentUser().subscribe({ error: () => undefined });
   }

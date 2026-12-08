@@ -1,0 +1,270 @@
+<div class="support-dashboard">
+  @if (loading() && !dashboard()) {
+    <section class="state-card">Loading support dashboard...</section>
+  } @else if (dashboard(); as data) {
+    <header class="hero-card">
+      <div class="hero-info">
+        <div class="eyebrow">
+          <span>{{ data.profile.employeeCode }}</span>
+          @if (data.profile.specialtyCategory) {
+            <span class="specialty-tag">Specialty: {{ data.profile.specialtyCategory }}</span>
+          }
+          <span
+            class="eligibility-pill"
+            [class.eligible]="data.profile.isCurrentlyEligible"
+          >
+            {{ data.profile.eligibilityReason }}
+          </span>
+        </div>
+        <h1>Support Dashboard — {{ data.profile.fullName }}</h1>
+        <p>
+          Manage your active ticket load, start investigations, and resolve assigned requests.
+        </p>
+      </div>
+
+      <div class="hero-actions">
+        <button
+          type="button"
+          class="btn-availability"
+          [class.available]="data.profile.isAvailable"
+          [disabled]="togglingAvailability()"
+          (click)="toggleAvailability()"
+        >
+          {{
+            togglingAvailability()
+              ? 'Updating...'
+              : data.profile.isAvailable
+                ? 'Available (Go Offline)'
+                : 'Unavailable (Go Online)'
+          }}
+        </button>
+        <button type="button" class="btn-secondary" (click)="loadDashboard()">Refresh</button>
+      </div>
+    </header>
+
+    @if (feedbackMessage(); as msg) {
+      <div class="banner banner-success">{{ msg }}</div>
+    }
+
+    @if (errorMessage(); as err) {
+      <div class="banner banner-error">{{ err }}</div>
+    }
+
+    <section class="workload-grid" aria-label="Workload Summary">
+      <article class="kpi-card kpi-load">
+        <div class="kpi-head">
+          <span class="kpi-label">Active Workload</span>
+          <span class="kpi-ratio">{{ data.workload.activeCount }} / {{ data.profile.maxActiveTickets }}</span>
+        </div>
+        <div class="progress-track">
+          <div
+            class="progress-fill"
+            [class.at-limit]="data.workload.utilizationPercent >= 100"
+            [style.width.%]="data.workload.utilizationPercent"
+          ></div>
+        </div>
+        <span class="kpi-hint">
+          {{ data.profile.remainingCapacity }} slot(s) remaining ({{ data.workload.utilizationPercent }}% utilized)
+        </span>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-label">Assigned</span>
+        <span class="kpi-value">{{ data.workload.assignedCount }}</span>
+        <span class="kpi-hint">Ready to start</span>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-label">In Progress</span>
+        <span class="kpi-value">{{ data.workload.inProgressCount }}</span>
+        <span class="kpi-hint">Under investigation</span>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-label">Reopened</span>
+        <span class="kpi-value">{{ data.workload.reopenedCount }}</span>
+        <span class="kpi-hint">Needs follow-up</span>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-label">Resolved / Closed</span>
+        <span class="kpi-value">{{ data.workload.resolvedCount + data.workload.closedCount }}</span>
+        <span class="kpi-hint">
+          {{ data.workload.resolvedCount }} awaiting closure · {{ data.workload.closedCount }} closed
+        </span>
+      </article>
+    </section>
+
+    @if (data.workload.criticalActiveCount > 0 || data.workload.highActiveCount > 0) {
+      <section class="priority-alert">
+        <strong>Priority attention:</strong>
+        @if (data.workload.criticalActiveCount > 0) {
+          <span>{{ data.workload.criticalActiveCount }} Critical active</span>
+        }
+        @if (data.workload.highActiveCount > 0) {
+          <span>{{ data.workload.highActiveCount }} High priority active</span>
+        }
+      </section>
+    }
+
+    <section class="tickets-panel">
+      <div class="toolbar">
+        <div class="filter-tabs" role="tablist" aria-label="Ticket status filter">
+          @for (tab of filterTabs; track tab.value) {
+            <button
+              type="button"
+              class="tab-btn"
+              [class.active]="statusFilter() === tab.value"
+              (click)="statusFilter.set(tab.value)"
+            >
+              {{ tab.label }}
+            </button>
+          }
+        </div>
+
+        <input
+          type="search"
+          class="search-box"
+          placeholder="Search #, title, requester, department..."
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+        />
+      </div>
+
+      @if (filteredTickets().length === 0) {
+        <div class="empty-state">
+          <p>No assigned tickets match the current filter.</p>
+          @if (statusFilter() !== 'All' || searchQuery()) {
+            <button
+              type="button"
+              class="btn-secondary"
+              (click)="statusFilter.set('All'); searchQuery.set('')"
+            >
+              Show All Assigned Tickets
+            </button>
+          }
+        </div>
+      } @else {
+        <div class="table-wrap">
+          <table class="ticket-table">
+            <thead>
+              <tr>
+                <th>Ticket</th>
+                <th>Category</th>
+                <th>Priority</th>
+                <th>Status</th>
+                <th>Requester</th>
+                <th>Updated</th>
+                <th class="actions-col">Permitted Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (ticket of filteredTickets(); track ticket.id) {
+                <tr>
+                  <td>
+                    <a class="ticket-link" [routerLink]="['/tickets', ticket.id]">
+                      <span class="ticket-num">{{ ticket.ticketNumber }}</span>
+                      <span class="ticket-title">{{ ticket.title }}</span>
+                    </a>
+                    <div class="meta-sub">
+                      <span>{{ ticket.attachmentCount }} file(s)</span>
+                      <span>·</span>
+                      <span>{{ ticket.commentCount }} comment(s)</span>
+                    </div>
+                  </td>
+                  <td>{{ ticket.category }}</td>
+                  <td>
+                    <span class="badge" [class]="priorityClass(ticket.priority)">
+                      {{ ticket.priority }}
+                    </span>
+                  </td>
+                  <td>
+                    <span class="badge" [class]="statusClass(ticket.status)">
+                      {{ ticket.status }}
+                    </span>
+                  </td>
+                  <td>
+                    <div>{{ ticket.createdByName }}</div>
+                    <div class="meta-sub">{{ ticket.departmentName }}</div>
+                  </td>
+                  <td class="date-cell">
+                    {{ (ticket.updatedAtUtc ?? ticket.createdAtUtc) | date: 'short' }}
+                  </td>
+                  <td class="actions-cell">
+                    <div class="row-actions">
+                      @if (ticket.canStartWork) {
+                        <button
+                          type="button"
+                          class="btn-action btn-start"
+                          [disabled]="actionTicketId() === ticket.id"
+                          (click)="startWork(ticket)"
+                        >
+                          Start Work
+                        </button>
+                      }
+                      @if (ticket.canResolve) {
+                        <button
+                          type="button"
+                          class="btn-action btn-resolve"
+                          [disabled]="actionTicketId() === ticket.id"
+                          (click)="openResolveDialog(ticket)"
+                        >
+                          Resolve
+                        </button>
+                      }
+                      @if (ticket.canClose) {
+                        <button
+                          type="button"
+                          class="btn-action btn-close"
+                          [disabled]="actionTicketId() === ticket.id"
+                          (click)="closeTicket(ticket)"
+                        >
+                          Close
+                        </button>
+                      }
+                      <a class="btn-action btn-open" [routerLink]="['/tickets', ticket.id]">
+                        Details
+                      </a>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+
+    @if (resolvingTicket(); as target) {
+      <div class="modal-backdrop" (click)="cancelResolveDialog()">
+        <section class="modal-card" (click)="$event.stopPropagation()">
+          <h2>Resolve {{ target.ticketNumber }}</h2>
+          <p class="modal-subtitle">{{ target.title }}</p>
+          <label for="resolutionNotes">Resolution Notes (min 5 characters)</label>
+          <textarea
+            id="resolutionNotes"
+            rows="4"
+            [(ngModel)]="resolutionNotes"
+            placeholder="Describe what fixed the issue so the requester can review..."
+          ></textarea>
+          <div class="modal-actions">
+            <button type="button" class="btn-secondary" (click)="cancelResolveDialog()">Cancel</button>
+            <button
+              type="button"
+              class="btn-primary"
+              [disabled]="resolutionNotes.trim().length < 5 || actionTicketId() === target.id"
+              (click)="submitResolve()"
+            >
+              {{ actionTicketId() === target.id ? 'Resolving...' : 'Confirm Resolve' }}
+            </button>
+          </div>
+        </section>
+      </div>
+    }
+  } @else if (errorMessage(); as err) {
+    <section class="state-card error">
+      <p>{{ err }}</p>
+      <button type="button" class="btn-secondary" (click)="loadDashboard()">Retry</button>
+    </section>
+  }
+</div>

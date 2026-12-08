@@ -55,3 +55,38 @@ public sealed class UpdateSupportSettingsRequest
 
     public bool AutoAssignmentEnabled { get; set; } = true;
 }
+
+public sealed record SupportWorkloadStatsDto(
+    int ActiveCount,
+    int AssignedCount,
+    int InProgressCount,
+    int ReopenedCount,
+    int ResolvedCount,
+    int ClosedCount,
+    int CriticalActiveCount,
+    int HighActiveCount,
+    double UtilizationPercent);
+
+public sealed record SupportAssignedTicketDto(
+    int Id,
+    string TicketNumber,
+    string Title,
+    string Category,
+    string Priority,
+    string Status,
+    string DepartmentName,
+    string CreatedByName,
+    DateTime CreatedAtUtc,
+    DateTime? UpdatedAtUtc,
+    DateTime? AssignedAtUtc,
+    int AttachmentCount,
+    int CommentCount,
+    bool CanStartWork,
+    bool CanResolve,
+    bool CanClose,
+    bool CanComment);
+
+public sealed record SupportDashboardDto(
+    SupportMemberStatusDto Profile,
+    SupportWorkloadStatsDto Workload,
+    IReadOnlyList<SupportAssignedTicketDto> AssignedTickets);
