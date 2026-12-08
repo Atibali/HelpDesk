@@ -98,7 +98,7 @@ public sealed class TicketViewingServiceTests
     public async Task GetTicketsAsync_EnforcesRoleVisibilityScopes()
     {
         await using var db = CreateSeededDb();
-        var sut = new TicketService(db, db);
+        var sut = new TicketService(db, new SqlTicketNumberGenerator(db));
 
         var alice = new CurrentUserContext(1, nameof(UserRole.Employee), 2);
         var sam = new CurrentUserContext(3, nameof(UserRole.SupportTeam), 1);
@@ -125,7 +125,7 @@ public sealed class TicketViewingServiceTests
     public async Task GetTicketsAsync_SupportsSearchFiltersSortingAndPagination()
     {
         await using var db = CreateSeededDb();
-        var sut = new TicketService(db, db);
+        var sut = new TicketService(db, new SqlTicketNumberGenerator(db));
         var admin = new CurrentUserContext(5, nameof(UserRole.Admin), 1);
 
         var searchRes = await sut.GetTicketsAsync(new TicketFilterQuery { Search = "payroll" }, admin);
@@ -152,7 +152,7 @@ public sealed class TicketViewingServiceTests
     public async Task GetTicketByIdAsync_RespectsScopeAndHidesInternalCommentsFromEmployee()
     {
         await using var db = CreateSeededDb();
-        var sut = new TicketService(db, db);
+        var sut = new TicketService(db, new SqlTicketNumberGenerator(db));
 
         var alice = new CurrentUserContext(1, nameof(UserRole.Employee), 2);
         var bob = new CurrentUserContext(2, nameof(UserRole.Employee), 3);

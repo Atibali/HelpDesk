@@ -52,7 +52,7 @@ public sealed class TicketWorkflowServiceTests
     public async Task FullLifecycle_OpenToInProgressResolvedClosedReopened_Works()
     {
         await using var db = CreateDb(TicketStatus.Open, assignedTo: 3);
-        var sut = new TicketService(db, db);
+        var sut = new TicketService(db, new SqlTicketNumberGenerator(db));
         var employee = new CurrentUserContext(1, nameof(UserRole.Employee), 2);
         var support = new CurrentUserContext(3, nameof(UserRole.SupportTeam), 2);
 
@@ -79,7 +79,7 @@ public sealed class TicketWorkflowServiceTests
     public async Task InvalidTransitions_AreRejected()
     {
         await using var db = CreateDb(TicketStatus.Open, assignedTo: 3);
-        var sut = new TicketService(db, db);
+        var sut = new TicketService(db, new SqlTicketNumberGenerator(db));
         var support = new CurrentUserContext(3, nameof(UserRole.SupportTeam), 2);
         var admin = new CurrentUserContext(5, nameof(UserRole.Admin), 2);
 
@@ -99,7 +99,7 @@ public sealed class TicketWorkflowServiceTests
     public async Task Permissions_EmployeeCannotResolve_UnassignedSupportDenied()
     {
         await using var db = CreateDb(TicketStatus.InProgress, assignedTo: 3);
-        var sut = new TicketService(db, db);
+        var sut = new TicketService(db, new SqlTicketNumberGenerator(db));
         var employee = new CurrentUserContext(1, nameof(UserRole.Employee), 2);
         var otherSupport = new CurrentUserContext(4, nameof(UserRole.SupportTeam), 2);
 
@@ -116,7 +116,7 @@ public sealed class TicketWorkflowServiceTests
     public async Task UpdateTicketAndAddComment_RecordsAuditLogs()
     {
         await using var db = CreateDb(TicketStatus.Open, assignedTo: 3);
-        var sut = new TicketService(db, db);
+        var sut = new TicketService(db, new SqlTicketNumberGenerator(db));
         var employee = new CurrentUserContext(1, nameof(UserRole.Employee), 2);
 
         var updated = await sut.UpdateTicketAsync(50, new UpdateTicketRequest

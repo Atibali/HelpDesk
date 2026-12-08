@@ -4,14 +4,13 @@ using HelpDesk.Application.Features.Support;
 using HelpDesk.Application.Features.Tickets;
 using HelpDesk.Domain.Entities;
 using HelpDesk.Domain.Enums;
-using HelpDesk.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace HelpDesk.Infrastructure.Features.Tickets;
 
 public sealed class TicketService(
     IHelpDeskDbContext dbContext,
-    HelpDeskDbContext sqlDbContext,
+    ITicketNumberGenerator numberGenerator,
     ITicketAssignmentService? assignmentService = null) : ITicketService
 {
     public async Task<ServiceResult<CreateTicketResponse>> CreateTicketAsync(
@@ -53,13 +52,8 @@ public sealed class TicketService(
         if (!employee.Department.IsActive)
             return ServiceResult<CreateTicketResponse>.Fail("Your department is inactive. Please contact the administrator.");
 
-        var sequenceValues = await sqlDbContext.Database
-            .SqlQueryRaw<int>("SELECT NEXT VALUE FOR dbo.TicketNumberSeq AS [Value]")
-            .ToListAsync(cancellationToken);
-        var sequenceNumber = sequenceValues.Single();
-
         var nowUtc = DateTime.UtcNow;
-        var ticketNumber = $"TKT-{nowUtc.Year}-{sequenceNumber:D5}";
+        var ticketNumber = await numberGenerator.NextTicketNumberAsync(nowUtc, cancellationToken);
 
         var ticket = new Ticket
         {

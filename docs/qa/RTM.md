@@ -2,7 +2,7 @@
 
 > **Project:** IT Help Desk Ticketing System  
 > **Status:** Updated with **Sprint 1 (M1: Phases 0–2)** verification results and **Sprint 2 (Phases 3–7)** traceability coverage.  
-> **Verification Baseline (2026-12-08):** `HelpDesk.UnitTests` (**32/32 passed**), Angular Vitest suite (**20/20 passed** across **8 spec files**).
+> **Verification Baseline (2026-12-08):** `HelpDesk.UnitTests` (**37/37 passed**), Angular Vitest suite (**21/21 passed** across **8 spec files**).
 
 ---
 
@@ -28,7 +28,7 @@
 
 | Req ID | Phase | Requirement / Story | Implementation Mapping | Verification Evidence (Tests / Checks) | Sprint 2 Status |
 |---|---|---|---|---|---|
-| **REQ-S2-001** | Phase 3 – Ticket Creation | Employee/authenticated user creates ticket (`POST /api/tickets`), sequence-based ID (`TKT-1001+`), category/priority validation | `TicketsController.Create`, `TicketService`, `dbo.TicketNumberSeq`, `CreateTicketComponent` | API & UI smoke verification against SQL Server (`TicketNumberSeq` requires SQL Server raw query; no isolated InMemory unit test — tracked as `DEF-QA-01`) | **PASS (Integration/Manual; Unit Gap Logged)** |
+| **REQ-S2-001** | Phase 3 – Ticket Creation | Employee/authenticated user creates ticket (`POST /api/tickets`), sequence-based ID (`TKT-YYYY-01001+`), category/priority validation | `TicketsController.Create`, `TicketService`, `ITicketNumberGenerator` (`SqlTicketNumberGenerator`), `dbo.TicketNumberSeq`, `CreateTicketComponent` | `TicketCreationServiceTests` (`3/3` passed: ticket number & audit log, auto-assign on create, validation & inactive dept errors) + live SQL Server smoke test (`DEF-QA-01` closed; UI fixes `DEF-FE-02..04` closed in `dde66ca`) | **PASS** |
 | **REQ-S2-002** | Phase 4 – Attachments | File upload (`POST /api/tickets/{ticketId}/attachments`), extension whitelist, 10 MB size check, max 5 files/ticket, storage under `Storage/Attachments`, download, delete, and audit logging | `TicketAttachmentsController`, `TicketAttachmentService`, `attachment.utils.ts`, `ticket.service.ts` | `TicketAttachmentServiceTests` (5/5 passed): upload/download + audit log, extension/oversize validation, max files per ticket, access checks, delete + audit log; `ticket.service.spec.ts` (upload/download/delete specs) & `attachment.utils.spec.ts` (2/2 passed) | **PASS** |
 | **REQ-S2-003** | Phase 4 – Attachments | Cross-role attachment access control (creator allowed, other employee denied, `ReportingHead` read-only for department) | `TicketAttachmentService` | `TicketAttachmentServiceTests`: `AccessChecks_OtherEmployeeDenied_ReportingHeadCanReadOnly` | **PASS** |
 | **REQ-S2-004** | Phase 5 – Ticket Viewing | Ticket list & detail APIs (`GET /api/tickets`, `GET /api/tickets/{id}`), search, status/priority filtering, sorting, pagination, and role visibility scoping + internal comment privacy | `TicketsController`, `TicketViewingService`, `TicketListComponent`, `TicketDetailComponent` | `TicketViewingServiceTests` (3/3 passed): role visibility scopes, search/filters/sorting/pagination, internal comments hidden from `Employee`; `ticket.service.spec.ts` filter/detail specs passed | **PASS** |

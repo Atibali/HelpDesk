@@ -46,6 +46,7 @@ public static class DependencyInjection
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUserManagementService, UserManagementService>();
         services.AddScoped<IDepartmentService, DepartmentService>();
+        services.AddScoped<ITicketNumberGenerator, SqlTicketNumberGenerator>();
         services.AddScoped<ITicketService, TicketService>();
         services.AddScoped<ITicketAttachmentService, TicketAttachmentService>();
         services.AddScoped<ISupportEligibilityService, SupportEligibilityService>();

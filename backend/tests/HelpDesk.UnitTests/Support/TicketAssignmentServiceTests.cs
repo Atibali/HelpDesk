@@ -116,7 +116,7 @@ public sealed class TicketAssignmentServiceTests
         await using var db = CreateDb(supportCapacity: 1);
         var assignmentService = new TicketAssignmentService(db);
         var eligibilityService = new SupportEligibilityService(db, assignmentService);
-        var ticketService = new TicketService(db, db, assignmentService);
+        var ticketService = new TicketService(db, new SqlTicketNumberGenerator(db), assignmentService);
 
         // Make Support 11 unavailable so only Support 10 (cap 1) can take tickets
         await eligibilityService.UpdateMyAvailabilityAsync(11, false);
