@@ -70,6 +70,18 @@
   gap: 1rem;
 }
 
+.stats-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
 .stat-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;

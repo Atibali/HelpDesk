@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json.Serialization;
 using HelpDesk.Api.Authorization;
+using HelpDesk.Api.Json;
 using HelpDesk.Api.Middleware;
 using HelpDesk.Application.Common.Options;
 using HelpDesk.Domain.Enums;
@@ -60,6 +61,7 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
+        options.JsonSerializerOptions.Converters.Add(new UtcDateTimeJsonConverter());
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
 

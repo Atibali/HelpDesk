@@ -12,25 +12,32 @@
     </div>
   </section>
 
+  @if (statsError(); as error) {
+    <div class="stats-error" role="alert">
+      <span>{{ error }}</span>
+      <button type="button" class="btn-secondary" (click)="loadTicketStats()">Retry</button>
+    </div>
+  }
+
   <section class="stats-grid" aria-label="Ticket Summary">
     <article class="stat-card">
       <span class="stat-label">Open Requests</span>
-      <span class="stat-value">0</span>
+      <span class="stat-value">{{ statsLoading() ? '...' : (ticketStats()?.openRequests ?? '—') }}</span>
       <span class="stat-hint">Awaiting assignment</span>
     </article>
     <article class="stat-card">
       <span class="stat-label">In Progress</span>
-      <span class="stat-value">0</span>
+      <span class="stat-value">{{ statsLoading() ? '...' : (ticketStats()?.inProgress ?? '—') }}</span>
       <span class="stat-hint">Actively handled by IT</span>
     </article>
     <article class="stat-card">
       <span class="stat-label">Resolved</span>
-      <span class="stat-value">0</span>
+      <span class="stat-value">{{ statsLoading() ? '...' : (ticketStats()?.resolved ?? '—') }}</span>
       <span class="stat-hint">Completed requests</span>
     </article>
     <article class="stat-card">
       <span class="stat-label">Reopened</span>
-      <span class="stat-value">0</span>
+      <span class="stat-value">{{ statsLoading() ? '...' : (ticketStats()?.reopened ?? '—') }}</span>
       <span class="stat-hint">Follow-up required</span>
     </article>
   </section>

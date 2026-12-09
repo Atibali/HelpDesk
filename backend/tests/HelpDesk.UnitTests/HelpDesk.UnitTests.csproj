@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\HelpDesk.Api\HelpDesk.Api.csproj" />
     <ProjectReference Include="..\..\src\HelpDesk.Domain\HelpDesk.Domain.csproj" />
     <ProjectReference Include="..\..\src\HelpDesk.Application\HelpDesk.Application.csproj" />
     <ProjectReference Include="..\..\src\HelpDesk.Infrastructure\HelpDesk.Infrastructure.csproj" />
