@@ -81,9 +81,76 @@ erDiagram
 
 ---
 
-## 5. Planned Phase Architecture Roadmap
+## 5. Ticket Lifecycle, Roles & Review/Closure State Machine
 
-- **Phases 1–2 (Auth & RBAC):** JWT bearer authentication, secure password hashing, user/department CRUD, and backend policy/role enforcement (`Admin`, `SupportTeam`, `ReportingHead`, `Employee`).
-- **Phases 3–6 (Ticket Lifecycle):** Ticket creation (`TicketNumberSeq`), validated file attachments, scoped search/filter/pagination, and backend-enforced state machine (`Open → Assigned → InProgress → Resolved → Closed`, plus `Reopened`).
+Every ticket tracks both an operational **Workflow Status** (`TicketStatus`) and a department **Review Status** (`ReviewStatus`). The backend enforces both dimensions atomically inside `TicketService` and `TicketWorkflowRules`.
+
+### 5.1 Ticket Workflow State Machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> Open: Employee submits ticket (ReviewStatus = Pending)
+    Open --> Assigned: Auto-assign selects eligible Support
+    Open --> InProgress: Admin / Support starts work directly
+    Assigned --> InProgress: Assigned Support / Admin starts work
+    InProgress --> Assigned: Paused / returned to Assigned
+    Assigned --> Resolved: Assigned Support / Admin resolves
+    InProgress --> Resolved: Assigned Support / Admin resolves (resets Rejected -> Pending)
+
+    Resolved --> Resolved: Reporting Head / Admin Approves (Ready to Close)
+    Resolved --> Reopened: Reporting Head / Admin Rejects (requires remarks)
+    Resolved --> Closed: Head / Admin / Creator closes (Requires Review Approved)
+
+    Closed --> Reopened: Creator / Reporting Head / Admin reopens
+    Reopened --> Assigned: Reassigned if original Support unavailable or full
+    Reopened --> InProgress: Assigned Support / Admin resumes work
+    Reopened --> Resolved: Support / Admin re-resolves (resets Rejected -> Pending)
+```
+
+### 5.2 Role Activity & Approval Flow
+
+```mermaid
+flowchart TD
+    A["Employee: Create Ticket (Open, Review = Pending)"] --> B{"Auto-Assign Engine: Support Eligible?"}
+    B -->|Yes| C["Assigned to Support Member (Status = Assigned)"]
+    B -->|No| D["Waiting Priority Queue (Status = Open, IsQueued = true)"]
+    D -->|Capacity Frees| C
+
+    C --> E["Support Team: Start Work (InProgress) and Resolve (Resolved)"]
+    E -->|Frees Support Capacity| D
+    E --> F{"Reporting Head / Admin: Review Resolved Ticket"}
+
+    F -->|Reject with Remarks >= 5 chars| G["Status -> Reopened, Review = Rejected"]
+    G --> E
+
+    F -->|Approve Only| H["Review = Approved, Status = Resolved"]
+    H -->|Creator / Head / Admin Closes| I["Status -> Closed"]
+
+    F -->|Approve and Close| I
+    I -->|Creator / Head / Admin Reopens| J["Status -> Reopened, Review -> Pending"]
+    J --> C
+```
+
+### 5.3 Role Responsibilities & Permitted Actions Matrix
+
+| Activity / Transition | Employee (Creator) | Support Team (Assignee) | Reporting Head (Own Dept) | Admin | Guard / Rule Enforced |
+| --- | :---: | :---: | :---: | :---: | --- |
+| **Create Ticket (`Open`)** | Yes | No | No | No | Generates `TKT-YYYY-NNNNN` via `TicketNumberSeq`; sets `ReviewStatus = Pending`; auto-assigns or queues. |
+| **Edit Details** | `Open` / `Reopened` only | Assigned non-closed | No | Non-closed | Blocked once `Closed`. |
+| **Start Work (`InProgress`)** | No | Assigned only | No | Yes | Valid from `Open`, `Assigned`, `Reopened`. |
+| **Resolve (`Resolved`)** | No | Assigned only | No | Yes | Requires `ResolutionNotes` (>= 5 chars); frees Support capacity & triggers waiting-queue assignment; resets non-`NotRequired` `ReviewStatus` back to `Pending` so every new resolution is reviewed. |
+| **Review / Approve / Reject** | No | No | Own dept, **`Resolved` only** | **`Resolved` only** | Cannot review `Open`/`Assigned`/`InProgress`/`Reopened` tickets before Support resolves them. `Rejected` requires `Remarks` (>= 5 chars) and automatically transitions **`Resolved -> Reopened`** back to Support. |
+| **Close (`Closed`)** | Own ticket (`Resolved` + Approved) | **Never** (`403`) | Own dept (`Resolved` + Approved) | `Resolved` + Approved | **Only `Resolved` tickets** may be closed. Tickets with `ReviewStatus = Pending` or `Rejected` are **blocked** until approved. Support Team cannot close tickets. |
+| **Approve & Close (1-Step)** | No | No | Own dept (`Resolved`) | `Resolved` | Approves `ReviewStatus = Approved` and closes `Resolved -> Closed` atomically; frees Support capacity if still assigned. |
+| **Reopen (`Reopened`)** | Own ticket (`Closed` only) | No | Own dept (`Closed` only) | `Closed` only | Manual reopen is restricted strictly to `Closed` tickets (requires `Reason` >= 5 chars); `Resolved` tickets are returned to Support via **Review -> Reject**. Clears closure fields, resets `ReviewStatus -> Pending`, and checks assignee capacity. |
+| **Public Comment / Attachments** | Own non-closed ticket | Assigned non-closed | Own dept (read attachments; comment non-closed) | Non-closed | Blocked on `Closed`; Internal notes visible to `SupportTeam`, `ReportingHead`, and `Admin` only. |
+
+---
+
+## 6. Architecture Implementation Roadmap
+
+- **Phases 1–2 (Auth & RBAC):** JWT bearer authentication (`JwtTokenService`), salted password hashing, user/department CRUD, and backend policy enforcement (`Admin`, `SupportTeam`, `ReportingHead`, `Employee`).
+- **Phases 3–6 (Ticket Lifecycle):** Ticket creation (`ITicketNumberGenerator` / `SqlTicketNumberGenerator`), validated file attachments, scoped search/filter/pagination, and backend-enforced workflow (`TicketWorkflowRules` + `TicketService`).
 - **Phases 7–8 (Auto-Assignment Engine):** Eligibility and workload calculation against `SupportProfiles`, priority queue ordering (`Critical > High > Medium > Low`), waiting queue persistence, and automatic dequeue when support capacity frees up.
-- **Phases 9–12 & 16 (Dashboards, Notifications & Timeline):** Role-scoped dashboards, reporting-head approval actions, admin capacity settings, in-app notifications, and chronological ticket activity timeline backed by `TicketAuditLogs`.
+- **Phases 9–10 (Support & Reporting Head Dashboards):** Role-scoped support desk (`/support-dashboard`), reporting-head team review dashboard (`/reporting-head`), department approval/rejection workflow, and strict review-before-closure enforcement.
+- **Phases 11–12 & 16 (Admin Dashboard, Notifications & Timeline):** Admin operational dashboard, in-app notifications, and chronological ticket activity timeline backed by `TicketAuditLogs`.

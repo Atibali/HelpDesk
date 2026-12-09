@@ -93,6 +93,7 @@ export interface SupportAssignedTicket {
   category: string;
   priority: string;
   status: string;
+  reviewStatus: string;
   departmentName: string;
   createdByName: string;
   createdAtUtc: string;

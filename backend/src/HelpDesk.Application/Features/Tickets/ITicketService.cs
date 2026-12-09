@@ -49,6 +49,12 @@ public interface ITicketService
         CurrentUserContext currentUser,
         CancellationToken cancellationToken = default);
 
+    Task<ServiceResult<TicketDetailDto>> ReviewTicketAsync(
+        int ticketId,
+        ReviewTicketRequest request,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default);
+
     Task<ServiceResult<TicketCommentDto>> AddCommentAsync(
         int ticketId,
         AddCommentRequest request,

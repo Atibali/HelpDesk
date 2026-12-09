@@ -7,10 +7,10 @@ public static class TicketWorkflowRules
     private static readonly IReadOnlyDictionary<TicketStatus, TicketStatus[]> AllowedTransitions =
         new Dictionary<TicketStatus, TicketStatus[]>
         {
-            [TicketStatus.Open] = [TicketStatus.Assigned, TicketStatus.InProgress, TicketStatus.Closed],
+            [TicketStatus.Open] = [TicketStatus.Assigned, TicketStatus.InProgress],
             [TicketStatus.Assigned] = [TicketStatus.InProgress, TicketStatus.Resolved],
             [TicketStatus.InProgress] = [TicketStatus.Resolved, TicketStatus.Assigned],
-            [TicketStatus.Resolved] = [TicketStatus.Closed, TicketStatus.Reopened],
+            [TicketStatus.Resolved] = [TicketStatus.Closed],
             [TicketStatus.Reopened] = [TicketStatus.Assigned, TicketStatus.InProgress, TicketStatus.Resolved],
             [TicketStatus.Closed] = [TicketStatus.Reopened]
         };

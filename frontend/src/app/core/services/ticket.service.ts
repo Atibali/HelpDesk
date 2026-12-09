@@ -12,6 +12,7 @@ import {
   PagedResult,
   ReopenTicketRequest,
   ResolveTicketRequest,
+  ReviewTicketRequest,
   TicketAttachment,
   TicketComment,
   TicketDetail,
@@ -87,6 +88,10 @@ export class TicketService {
 
   closeTicket(ticketId: number, request: CloseTicketRequest = {}): Observable<ApiResponse<TicketDetail>> {
     return this.http.post<ApiResponse<TicketDetail>>(`${this.ticketsUrl}/${ticketId}/close`, request);
+  }
+
+  reviewTicket(ticketId: number, request: ReviewTicketRequest): Observable<ApiResponse<TicketDetail>> {
+    return this.http.post<ApiResponse<TicketDetail>>(`${this.ticketsUrl}/${ticketId}/review`, request);
   }
 
   addComment(ticketId: number, request: AddCommentRequest): Observable<ApiResponse<TicketComment>> {

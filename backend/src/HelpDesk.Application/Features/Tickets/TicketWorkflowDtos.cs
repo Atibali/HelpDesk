@@ -10,7 +10,8 @@ public sealed record TicketAvailableActionsDto(
     bool CanReopen,
     bool CanClose,
     bool CanComment,
-    bool CanPostInternalNote);
+    bool CanPostInternalNote,
+    bool CanReview = false);
 
 public sealed class UpdateTicketRequest
 {
@@ -61,4 +62,14 @@ public sealed class AddCommentRequest
     public string CommentText { get; set; } = string.Empty;
 
     public bool IsInternalNote { get; set; }
+}
+
+public sealed class ReviewTicketRequest
+{
+    public ReviewStatus Decision { get; set; }
+
+    [StringLength(1000)]
+    public string? Remarks { get; set; }
+
+    public bool CloseTicket { get; set; }
 }

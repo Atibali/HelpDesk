@@ -4,6 +4,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
+  ReviewDecision,
   TicketCategory,
   TicketDetail,
   TicketPriority
@@ -11,7 +12,7 @@ import {
 import { TicketService } from '../../../core/services/ticket.service';
 import { TicketAttachmentsComponent } from '../../../shared/components/ticket-attachments/ticket-attachments.component';
 
-type ActionPanel = 'none' | 'edit' | 'resolve' | 'reopen' | 'close';
+type ActionPanel = 'none' | 'edit' | 'resolve' | 'reopen' | 'close' | 'review';
 
 @Component({
   selector: 'app-ticket-detail',
@@ -39,6 +40,9 @@ export class TicketDetailComponent implements OnInit {
   protected resolutionNotes = '';
   protected reopenReason = '';
   protected closeRemarks = '';
+  protected reviewDecision: ReviewDecision = 'Approved';
+  protected reviewRemarks = '';
+  protected closeOnApprove = false;
   protected commentText = '';
   protected isInternalNote = false;
 
@@ -109,6 +113,11 @@ export class TicketDetailComponent implements OnInit {
     if (panel === 'resolve') this.resolutionNotes = '';
     if (panel === 'reopen') this.reopenReason = '';
     if (panel === 'close') this.closeRemarks = '';
+    if (panel === 'review') {
+      this.reviewDecision = 'Approved';
+      this.reviewRemarks = '';
+      this.closeOnApprove = current?.status === 'Resolved';
+    }
 
     this.activePanel.set(panel);
   }
@@ -176,6 +185,25 @@ export class TicketDetailComponent implements OnInit {
 
     this.runAction(() =>
       this.ticketService.closeTicket(current.id, { remarks: this.closeRemarks.trim() || null })
+    );
+  }
+
+  protected submitReview(): void {
+    const current = this.ticket();
+    if (!current || this.working()) return;
+
+    const remarks = this.reviewRemarks.trim();
+    if (this.reviewDecision === 'Rejected' && remarks.length < 5) {
+      this.actionError.set('Please enter at least 5 characters of remarks when rejecting a ticket.');
+      return;
+    }
+
+    this.runAction(() =>
+      this.ticketService.reviewTicket(current.id, {
+        decision: this.reviewDecision,
+        remarks: remarks || null,
+        closeTicket: this.reviewDecision === 'Approved' && current.status === 'Resolved' && this.closeOnApprove
+      })
     );
   }
 

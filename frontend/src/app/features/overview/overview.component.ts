@@ -24,8 +24,13 @@ export class OverviewComponent implements OnInit {
   ];
 
   ngOnInit(): void {
-    if (this.authService.userRole() === 'SupportTeam') {
+    const role = this.authService.userRole();
+    if (role === 'SupportTeam') {
       void this.router.navigateByUrl('/support-dashboard', { replaceUrl: true });
+      return;
+    }
+    if (role === 'ReportingHead') {
+      void this.router.navigateByUrl('/reporting-head', { replaceUrl: true });
       return;
     }
 

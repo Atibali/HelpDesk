@@ -163,18 +163,6 @@ export class SupportDashboardComponent implements OnInit {
     });
   }
 
-  protected closeTicket(ticket: SupportAssignedTicket): void {
-    if (!ticket.canClose || this.actionTicketId() !== null) {
-      return;
-    }
-
-    this.runTicketAction(
-      ticket.id,
-      this.ticketService.closeTicket(ticket.id, {}),
-      `${ticket.ticketNumber} closed.`
-    );
-  }
-
   protected priorityClass(priority: string): string {
     return `badge-priority-${priority.toLowerCase()}`;
   }

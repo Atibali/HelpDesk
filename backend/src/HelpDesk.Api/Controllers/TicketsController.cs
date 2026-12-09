@@ -1,3 +1,4 @@
+using HelpDesk.Api.Authorization;
 using HelpDesk.Api.Extensions;
 using HelpDesk.Application.Common.Models;
 using HelpDesk.Application.Features.Tickets;
@@ -111,6 +112,21 @@ public sealed class TicketsController(ITicketService ticketService) : Controller
         CancellationToken cancellationToken)
     {
         var result = await ticketService.CloseTicketAsync(id, request, this.GetCurrentUser(), cancellationToken);
+        return this.ToActionResult(result);
+    }
+
+    [HttpPost("{id:int}/review")]
+    [Authorize(Policy = AuthorizationPolicies.ReportingHeadOrAdmin)]
+    [ProducesResponseType(typeof(ApiResponse<TicketDetailDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Review(
+        int id,
+        [FromBody] ReviewTicketRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await ticketService.ReviewTicketAsync(id, request, this.GetCurrentUser(), cancellationToken);
         return this.ToActionResult(result);
     }
 

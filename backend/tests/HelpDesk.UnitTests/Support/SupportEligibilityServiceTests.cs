@@ -155,7 +155,7 @@ public sealed class SupportEligibilityServiceTests
         var resolved = dashboard.AssignedTickets.Single(t => t.Id == 3);
         Assert.False(resolved.CanStartWork);
         Assert.False(resolved.CanResolve);
-        Assert.True(resolved.CanClose);
+        Assert.False(resolved.CanClose);
         Assert.Equal("TKT-3", dashboard.AssignedTickets.Last().TicketNumber);
     }
 

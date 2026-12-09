@@ -113,6 +113,7 @@ public sealed class SupportEligibilityService(
                 t.Category,
                 t.Priority,
                 t.Status,
+                t.ReviewStatus,
                 DepartmentName = t.Department.Name,
                 CreatedByName = t.CreatedByUser.FullName,
                 t.CreatedAtUtc,
@@ -134,6 +135,7 @@ public sealed class SupportEligibilityService(
                 Category: t.Category.ToString(),
                 Priority: t.Priority.ToString(),
                 Status: t.Status.ToString(),
+                ReviewStatus: t.ReviewStatus.ToString(),
                 DepartmentName: t.DepartmentName,
                 CreatedByName: t.CreatedByName,
                 CreatedAtUtc: t.CreatedAtUtc,
@@ -143,7 +145,7 @@ public sealed class SupportEligibilityService(
                 CommentCount: t.CommentCount,
                 CanStartWork: TicketWorkflowRules.CanTransition(t.Status, TicketStatus.InProgress),
                 CanResolve: TicketWorkflowRules.CanTransition(t.Status, TicketStatus.Resolved),
-                CanClose: t.Status == TicketStatus.Resolved && TicketWorkflowRules.CanTransition(t.Status, TicketStatus.Closed),
+                CanClose: false,
                 CanComment: t.Status != TicketStatus.Closed))
             .ToList();
     }

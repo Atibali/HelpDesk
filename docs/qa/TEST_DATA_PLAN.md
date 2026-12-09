@@ -106,8 +106,8 @@ SET IsAvailable = 1,
     MaxActiveTickets = 3
 WHERE UserId = (SELECT Id FROM dbo.Users WHERE EmployeeCode = 'EMP-0002');
 
-UPDATE dbo.SystemSettings SET [Value] = '3' WHERE [Key] = 'DefaultSupportCapacity';
-UPDATE dbo.SystemSettings SET [Value] = 'true' WHERE [Key] = 'AutoAssignmentEnabled';
+UPDATE dbo.SystemSettings SET SettingValue = '3' WHERE SettingKey = 'DefaultSupportCapacity';
+UPDATE dbo.SystemSettings SET SettingValue = 'true' WHERE SettingKey = 'AutoAssignmentEnabled';
 
 -- Reset ticket numbering sequence to start cleanly at TKT-1001
 ALTER SEQUENCE dbo.TicketNumberSeq RESTART WITH 1001;

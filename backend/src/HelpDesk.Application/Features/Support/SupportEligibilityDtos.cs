@@ -74,6 +74,7 @@ public sealed record SupportAssignedTicketDto(
     string Category,
     string Priority,
     string Status,
+    string ReviewStatus,
     string DepartmentName,
     string CreatedByName,
     DateTime CreatedAtUtc,

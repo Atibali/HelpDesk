@@ -33,6 +33,7 @@ public sealed class TicketAssignmentServiceTests
 
         db.Users.AddRange(
             new User { Id = 1, EmployeeCode = "E1", FullName = "Emp One", Email = "e1@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.Employee, DepartmentId = 1, IsActive = true },
+            new User { Id = 99, EmployeeCode = "ADM", FullName = "Admin User", Email = "adm@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.Admin, DepartmentId = 1, IsActive = true },
             new User
             {
                 Id = 10, EmployeeCode = "S1", FullName = "Support One", Email = "s1@helpdesk.local", PasswordHash = "x",
@@ -137,7 +138,13 @@ public sealed class TicketAssignmentServiceTests
         Assert.Equal(TicketStatus.Assigned, queued.Status);
         Assert.False(queued.IsQueuedForAssignment);
 
-        // Now Support 10 goes unavailable, Support 11 comes available, and active ticket is reopened -> reassigns to Support 11
+        // Approve & close active ticket, then Support 10 goes unavailable, Support 11 comes available, and closed ticket is reopened -> reassigns to Support 11
+        var approvedAndClosed = await ticketService.ReviewTicketAsync(
+            active.Id,
+            new ReviewTicketRequest { Decision = ReviewStatus.Approved, CloseTicket = true },
+            new CurrentUserContext(99, nameof(UserRole.Admin), 1));
+        Assert.True(approvedAndClosed.Succeeded);
+
         await eligibilityService.UpdateMyAvailabilityAsync(10, false);
         await eligibilityService.UpdateMyAvailabilityAsync(11, true);
 

@@ -182,6 +182,7 @@
                     <span class="badge" [class]="statusClass(ticket.status)">
                       {{ ticket.status }}
                     </span>
+                    <div class="meta-sub">Review: {{ ticket.reviewStatus }}</div>
                   </td>
                   <td>
                     <div>{{ ticket.createdByName }}</div>
@@ -210,16 +211,6 @@
                           (click)="openResolveDialog(ticket)"
                         >
                           Resolve
-                        </button>
-                      }
-                      @if (ticket.canClose) {
-                        <button
-                          type="button"
-                          class="btn-action btn-close"
-                          [disabled]="actionTicketId() === ticket.id"
-                          (click)="closeTicket(ticket)"
-                        >
-                          Close
                         </button>
                       }
                       <a class="btn-action btn-open" [routerLink]="['/tickets', ticket.id]">

@@ -29,7 +29,8 @@ public sealed class TicketWorkflowServiceTests
             new User { Id = 1, EmployeeCode = "E1", FullName = "Alice", Email = "alice@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.Employee, DepartmentId = 2, IsActive = true },
             new User { Id = 3, EmployeeCode = "S1", FullName = "Sam Support", Email = "sam@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.SupportTeam, DepartmentId = 2, IsActive = true },
             new User { Id = 4, EmployeeCode = "S2", FullName = "Other Support", Email = "s2@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.SupportTeam, DepartmentId = 2, IsActive = true },
-            new User { Id = 5, EmployeeCode = "A1", FullName = "Admin", Email = "admin@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.Admin, DepartmentId = 2, IsActive = true }
+            new User { Id = 5, EmployeeCode = "A1", FullName = "Admin", Email = "admin@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.Admin, DepartmentId = 2, IsActive = true },
+            new User { Id = 6, EmployeeCode = "H1", FullName = "Eng Head", Email = "head@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.ReportingHead, DepartmentId = 2, IsActive = true }
         );
         db.Tickets.Add(new Ticket
         {
@@ -55,6 +56,7 @@ public sealed class TicketWorkflowServiceTests
         var sut = new TicketService(db, new SqlTicketNumberGenerator(db));
         var employee = new CurrentUserContext(1, nameof(UserRole.Employee), 2);
         var support = new CurrentUserContext(3, nameof(UserRole.SupportTeam), 2);
+        var head = new CurrentUserContext(6, nameof(UserRole.ReportingHead), 2);
 
         var start = await sut.ChangeStatusAsync(50, new ChangeTicketStatusRequest { TargetStatus = TicketStatus.InProgress }, support);
         Assert.True(start.Succeeded);
@@ -63,6 +65,27 @@ public sealed class TicketWorkflowServiceTests
         var resolve = await sut.ResolveTicketAsync(50, new ResolveTicketRequest { ResolutionNotes = "Repaired Office profile and cleared cache." }, support);
         Assert.True(resolve.Succeeded);
         Assert.Equal("Resolved", resolve.Data!.Status);
+        Assert.False(resolve.Data.AvailableActions.CanClose);
+        Assert.False(resolve.Data.AvailableActions.CanReopen);
+
+        // Resolved tickets cannot be manually reopened directly (must be closed first, or rejected in review)
+        var resolvedReopen = await sut.ReopenTicketAsync(50, new ReopenTicketRequest { Reason = "Trying direct reopen before close." }, head);
+        Assert.False(resolvedReopen.Succeeded);
+        Assert.Equal(ServiceErrorType.Validation, resolvedReopen.ErrorType);
+
+        // Support team cannot close tickets, and unapproved tickets cannot be closed
+        var supportClose = await sut.CloseTicketAsync(50, new CloseTicketRequest(), support);
+        Assert.False(supportClose.Succeeded);
+        Assert.Equal(ServiceErrorType.Forbidden, supportClose.ErrorType);
+
+        var unapprovedClose = await sut.CloseTicketAsync(50, new CloseTicketRequest { Remarks = "Trying early close." }, employee);
+        Assert.False(unapprovedClose.Succeeded);
+        Assert.Equal(ServiceErrorType.Validation, unapprovedClose.ErrorType);
+
+        // Reporting Head approves review -> now ticket can be closed
+        var approve = await sut.ReviewTicketAsync(50, new ReviewTicketRequest { Decision = ReviewStatus.Approved, Remarks = "Fix verified." }, head);
+        Assert.True(approve.Succeeded);
+        Assert.True(approve.Data!.AvailableActions.CanClose);
 
         var close = await sut.CloseTicketAsync(50, new CloseTicketRequest { Remarks = "Verified working." }, employee);
         Assert.True(close.Succeeded);
@@ -71,6 +94,7 @@ public sealed class TicketWorkflowServiceTests
         var reopen = await sut.ReopenTicketAsync(50, new ReopenTicketRequest { Reason = "Issue returned after reboot." }, employee);
         Assert.True(reopen.Succeeded);
         Assert.Equal("Reopened", reopen.Data!.Status);
+        Assert.Equal("Pending", reopen.Data.ReviewStatus);
         Assert.Equal(1, reopen.Data.ReopenCount);
         Assert.Contains(reopen.Data.Comments, c => c.CommentText.Contains("Issue returned"));
     }

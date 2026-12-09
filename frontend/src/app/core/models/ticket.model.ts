@@ -92,6 +92,8 @@ export interface TicketListItem {
   updatedAtUtc: string | null;
 }
 
+export type ReviewDecision = 'Approved' | 'Rejected';
+
 export interface TicketAvailableActions {
   canUpdateDetails: boolean;
   canStartWork: boolean;
@@ -100,6 +102,7 @@ export interface TicketAvailableActions {
   canClose: boolean;
   canComment: boolean;
   canPostInternalNote: boolean;
+  canReview?: boolean;
 }
 
 export interface TicketDetail {
@@ -164,6 +167,12 @@ export interface ReopenTicketRequest {
 
 export interface CloseTicketRequest {
   remarks?: string | null;
+}
+
+export interface ReviewTicketRequest {
+  decision: ReviewDecision;
+  remarks?: string | null;
+  closeTicket?: boolean;
 }
 
 export interface AddCommentRequest {

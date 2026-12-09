@@ -127,5 +127,10 @@ describe('TicketService', () => {
     const commentReq = httpMock.expectOne(`${environment.apiBaseUrl}/tickets/10/comments`);
     expect(commentReq.request.method).toBe('POST');
     commentReq.flush({ success: true, message: 'ok', data: null });
+
+    service.reviewTicket(10, { decision: 'Approved', remarks: 'Looks good' }).subscribe();
+    const reviewReq = httpMock.expectOne(`${environment.apiBaseUrl}/tickets/10/review`);
+    expect(reviewReq.request.method).toBe('POST');
+    reviewReq.flush({ success: true, message: 'ok', data: null });
   });
 });

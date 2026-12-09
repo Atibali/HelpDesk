@@ -1,0 +1,289 @@
+<div class="rh-dashboard">
+  @if (loading() && !dashboard()) {
+    <section class="state-card">Loading department dashboard...</section>
+  } @else if (dashboard(); as data) {
+    <header class="hero-card">
+      <div>
+        <div class="eyebrow">
+          <span class="dept-tag">{{ data.summary.departmentCode }}</span>
+          <span>{{ data.summary.teamMemberCount }} team member(s)</span>
+        </div>
+        <h1>Team Review Dashboard — {{ data.summary.departmentName }}</h1>
+        <p>Monitor department ticket activity and approve or reject team requests.</p>
+      </div>
+
+      <div class="hero-actions">
+        @if (isAdmin() && departments().length > 0) {
+          <select
+            aria-label="Filter by department"
+            [(ngModel)]="selectedDepartmentId"
+            (ngModelChange)="loadDashboard()"
+          >
+            @for (dept of departments(); track dept.id) {
+              <option [ngValue]="dept.id">{{ dept.name }} ({{ dept.code }})</option>
+            }
+          </select>
+        }
+        <a class="btn-secondary" routerLink="/team">Team Directory</a>
+        <button type="button" class="btn-secondary" (click)="loadDashboard()">Refresh</button>
+      </div>
+    </header>
+
+    @if (feedbackMessage(); as msg) {
+      <div class="banner banner-success" role="status">{{ msg }}</div>
+    }
+    @if (errorMessage(); as err) {
+      <div class="banner banner-error" role="alert">{{ err }}</div>
+    }
+
+    <section class="kpi-grid" aria-label="Department Summary">
+      <article class="kpi-card kpi-pending">
+        <span class="kpi-label">Pending Review</span>
+        <span class="kpi-value">{{ data.summary.pendingReviewCount }}</span>
+        <span class="kpi-hint">Resolved tickets awaiting review</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Approved</span>
+        <span class="kpi-value">{{ data.summary.approvedCount }}</span>
+        <span class="kpi-hint">Cleared department requests</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Rejected</span>
+        <span class="kpi-value">{{ data.summary.rejectedCount }}</span>
+        <span class="kpi-hint">Declined with remarks</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Active Queue</span>
+        <span class="kpi-value">
+          {{ data.summary.openOrAssignedCount + data.summary.inProgressCount + data.summary.reopenedCount }}
+        </span>
+        <span class="kpi-hint">
+          {{ data.summary.openOrAssignedCount }} open/assigned · {{ data.summary.inProgressCount }} in progress
+        </span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Resolved / Closed</span>
+        <span class="kpi-value">{{ data.summary.resolvedCount + data.summary.closedCount }}</span>
+        <span class="kpi-hint">Total: {{ data.summary.totalTickets }} department ticket(s)</span>
+      </article>
+    </section>
+
+    <section class="panel-card">
+      <div class="toolbar">
+        <div class="filter-tabs" role="tablist" aria-label="Review status filter">
+          @for (tab of reviewTabs; track tab.value) {
+            <button
+              type="button"
+              class="tab-btn"
+              [class.active]="reviewTab() === tab.value"
+              (click)="reviewTab.set(tab.value)"
+            >
+              {{ tab.label }}
+            </button>
+          }
+        </div>
+
+        <input
+          type="search"
+          class="search-box"
+          placeholder="Search #, title, requester, assignee..."
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+        />
+      </div>
+
+      @if (filteredTickets().length === 0) {
+        <div class="empty-state">
+          <p>No department tickets match this filter.</p>
+          @if (reviewTab() !== 'All' || searchQuery()) {
+            <button
+              type="button"
+              class="btn-secondary"
+              (click)="reviewTab.set('All'); searchQuery.set('')"
+            >
+              Show All Department Tickets
+            </button>
+          }
+        </div>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ticket</th>
+                <th>Requester</th>
+                <th>Priority</th>
+                <th>Workflow Status</th>
+                <th>Review Status</th>
+                <th>Assigned To</th>
+                <th>Review Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (ticket of filteredTickets(); track ticket.id) {
+                <tr>
+                  <td>
+                    <a class="ticket-link" [routerLink]="['/tickets', ticket.id]">
+                      <span class="ticket-num">{{ ticket.ticketNumber }}</span>
+                      <span class="ticket-title">{{ ticket.title }}</span>
+                    </a>
+                    <div class="meta-sub">
+                      <span>{{ ticket.category }}</span>
+                      <span>·</span>
+                      <span>{{ ticket.attachmentCount }} file(s)</span>
+                      <span>·</span>
+                      <span>{{ ticket.createdAtUtc | date: 'shortDate' }}</span>
+                    </div>
+                  </td>
+                  <td>{{ ticket.createdByName }}</td>
+                  <td>
+                    <span class="badge" [class]="priorityBadgeClass(ticket.priority)">
+                      {{ ticket.priority }}
+                    </span>
+                  </td>
+                  <td>{{ ticket.status }}</td>
+                  <td>
+                    <span class="badge" [class]="reviewBadgeClass(ticket.reviewStatus)">
+                      {{ ticket.reviewStatus }}
+                    </span>
+                    @if (ticket.reviewRemarks) {
+                      <div class="remarks-hint" [title]="ticket.reviewRemarks">{{ ticket.reviewRemarks }}</div>
+                    }
+                  </td>
+                  <td>{{ ticket.assignedToName ?? 'Unassigned' }}</td>
+                  <td>
+                    <div class="row-actions">
+                      @if (ticket.canReview) {
+                        @if (ticket.reviewStatus !== 'Approved') {
+                          <button
+                            type="button"
+                            class="btn-action btn-approve"
+                            (click)="openReviewModal(ticket, 'Approved')"
+                          >
+                            {{ ticket.status === 'Resolved' ? 'Approve / Close' : 'Approve' }}
+                          </button>
+                        }
+                        <button
+                          type="button"
+                          class="btn-action btn-reject"
+                          (click)="openReviewModal(ticket, 'Rejected')"
+                        >
+                          Reject
+                        </button>
+                      }
+                      @if (ticket.canClose) {
+                        <button
+                          type="button"
+                          class="btn-action"
+                          [disabled]="savingReview()"
+                          (click)="closeTicket(ticket)"
+                        >
+                          Close
+                        </button>
+                      }
+                      <a class="btn-action btn-open" [routerLink]="['/tickets', ticket.id]">Details</a>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+
+    <section class="panel-card">
+      <div class="panel-head">
+        <h2>Department Team Workload</h2>
+        <span>{{ data.teamMembers.length }} member(s)</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Member</th>
+              <th>Role</th>
+              <th>Submitted Tickets</th>
+              <th>Active Tickets</th>
+              <th>Account Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (member of data.teamMembers; track member.userId) {
+              <tr>
+                <td>
+                  <div class="member-name">{{ member.fullName }}</div>
+                  <div class="meta-sub">{{ member.employeeCode }} · {{ member.email }}</div>
+                </td>
+                <td>{{ member.roleName }}</td>
+                <td>{{ member.submittedTicketCount }}</td>
+                <td>{{ member.activeTicketCount }}</td>
+                <td>
+                  <span class="badge" [class.badge-active]="member.isActive" [class.badge-inactive]="!member.isActive">
+                    {{ member.isActive ? 'Active' : 'Inactive' }}
+                  </span>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    @if (reviewingTicket(); as target) {
+      <div class="modal-backdrop" (click)="closeReviewModal()">
+        <section class="modal-card" (click)="$event.stopPropagation()">
+          <h2>
+            {{ reviewDecision === 'Approved' ? 'Approve' : 'Reject' }} {{ target.ticketNumber }}
+          </h2>
+          <p class="modal-subtitle">{{ target.title }} — by {{ target.createdByName }}</p>
+
+          <div class="decision-toggle">
+            <label>
+              <input type="radio" name="decision" value="Approved" [(ngModel)]="reviewDecision" />
+              Approve
+            </label>
+            <label>
+              <input type="radio" name="decision" value="Rejected" [(ngModel)]="reviewDecision" />
+              Reject
+            </label>
+          </div>
+
+          <label for="reviewRemarks">
+            Remarks {{ reviewDecision === 'Rejected' ? '(required, min 5 chars)' : '(optional)' }}
+          </label>
+          <textarea
+            id="reviewRemarks"
+            rows="3"
+            [(ngModel)]="reviewRemarks"
+            placeholder="Add approval notes or rejection reason..."
+          ></textarea>
+
+          @if (reviewDecision === 'Approved' && target.status === 'Resolved') {
+            <label>
+              <input type="checkbox" [(ngModel)]="closeOnApprove" />
+              Close resolved ticket immediately after approval
+            </label>
+          }
+
+          <div class="modal-actions">
+            <button type="button" class="btn-secondary" (click)="closeReviewModal()">Cancel</button>
+            <button
+              type="button"
+              [class]="reviewDecision === 'Approved' ? 'btn-primary' : 'btn-danger'"
+              [disabled]="savingReview() || (reviewDecision === 'Rejected' && reviewRemarks.trim().length < 5)"
+              (click)="submitReview()"
+            >
+              {{ savingReview() ? 'Saving...' : 'Confirm ' + reviewDecision }}
+            </button>
+          </div>
+        </section>
+      </div>
+    }
+  } @else if (errorMessage(); as err) {
+    <section class="state-card error">
+      <p>{{ err }}</p>
+      <button type="button" class="btn-secondary" (click)="loadDashboard()">Retry</button>
+    </section>
+  }
+</div>

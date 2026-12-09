@@ -60,6 +60,11 @@
               Close
             </button>
           }
+          @if (t.availableActions.canReview) {
+            <button type="button" class="btn-primary" [disabled]="working()" (click)="openPanel('review')">
+              Review
+            </button>
+          }
         </div>
       </div>
 
@@ -164,6 +169,42 @@
             <button type="button" class="btn-secondary" (click)="openPanel('none')">Cancel</button>
             <button type="button" class="btn-primary" [disabled]="working()" (click)="submitClose()">
               Confirm Close
+            </button>
+          </div>
+        </div>
+      }
+
+      @if (activePanel() === 'review') {
+        <div class="inline-panel">
+          <h3>Department Review & Approval</h3>
+          <div class="field">
+            <label for="reviewDecision">Decision *</label>
+            <select id="reviewDecision" [(ngModel)]="reviewDecision">
+              <option value="Approved">Approved</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="reviewRemarks">
+              Remarks {{ reviewDecision === 'Rejected' ? '(Required, min 5 chars)' : '(Optional)' }}
+            </label>
+            <textarea
+              id="reviewRemarks"
+              rows="3"
+              [(ngModel)]="reviewRemarks"
+              placeholder="Enter approval remarks or rejection reason..."
+            ></textarea>
+          </div>
+          @if (reviewDecision === 'Approved' && t.status === 'Resolved') {
+            <label class="checkbox-inline">
+              <input type="checkbox" [(ngModel)]="closeOnApprove" />
+              Close resolved ticket immediately after approval
+            </label>
+          }
+          <div class="panel-actions">
+            <button type="button" class="btn-secondary" (click)="openPanel('none')">Cancel</button>
+            <button type="button" class="btn-primary" [disabled]="working()" (click)="submitReview()">
+              Save Review Decision
             </button>
           </div>
         </div>
