@@ -80,7 +80,7 @@
               <th>Priority</th>
               <th>Status</th>
               <th>Requester</th>
-              <th>Assigned To</th>
+              <th>Assigned To / Resolved By</th>
               <th>Created</th>
               <th class="actions-col"></th>
             </tr>
@@ -124,6 +124,12 @@
                     <span class="assign-pill assigned">{{ ticket.assignmentState || 'Assigned' }}</span>
                   } @else if (ticket.isQueuedForAssignment) {
                     <span class="assign-pill queued">Queued</span>
+                  } @else if (
+                    ticket.resolvedByName &&
+                    (ticket.status === 'Resolved' || ticket.status === 'Closed')
+                  ) {
+                    <div class="primary-cell">{{ ticket.resolvedByName }}</div>
+                    <span class="assign-pill assigned">Resolved by</span>
                   } @else {
                     <span class="assign-pill unassigned">Unassigned</span>
                   }

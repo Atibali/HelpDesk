@@ -119,14 +119,6 @@
               Medium: {{ q.mediumQueuedCount }} • Low: {{ q.lowQueuedCount }}
             </p>
           </div>
-          <button
-            type="button"
-            class="btn-primary"
-            [disabled]="processingQueue() || q.queuedCount === 0"
-            (click)="processWaitingQueue()"
-          >
-            {{ processingQueue() ? 'Processing...' : 'Process Queue Now' }}
-          </button>
         </div>
 
         @if (q.queuedTickets.length === 0) {

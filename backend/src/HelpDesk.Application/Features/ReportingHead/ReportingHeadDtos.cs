@@ -36,6 +36,7 @@ public sealed record ReportingHeadTicketDto(
     int CreatedByUserId,
     string CreatedByName,
     string? AssignedToName,
+    string? ResolvedByName,
     int AttachmentCount,
     int CommentCount,
     DateTime CreatedAtUtc,

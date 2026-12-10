@@ -19,12 +19,15 @@
             [(ngModel)]="selectedDepartmentId"
             (ngModelChange)="loadDashboard()"
           >
+            <option [ngValue]="undefined">All Teams</option>
             @for (dept of departments(); track dept.id) {
               <option [ngValue]="dept.id">{{ dept.name }} ({{ dept.code }})</option>
             }
           </select>
         }
-        <a class="btn-secondary" routerLink="/team">Team Directory</a>
+        @if (!isAdmin()) {
+          <a class="btn-secondary" routerLink="/team">Team Directory</a>
+        }
         <button type="button" class="btn-secondary" (click)="loadDashboard()">Refresh</button>
       </div>
     </header>
@@ -115,7 +118,7 @@
                 <th>Priority</th>
                 <th>Workflow Status</th>
                 <th>Review Status</th>
-                <th>Assigned To</th>
+                <th>Assigned To / Resolved By</th>
                 <th>Review Actions</th>
               </tr>
             </thead>
@@ -150,7 +153,18 @@
                       <div class="remarks-hint" [title]="ticket.reviewRemarks">{{ ticket.reviewRemarks }}</div>
                     }
                   </td>
-                  <td>{{ ticket.assignedToName ?? 'Unassigned' }}</td>
+                  <td>
+                    @if (ticket.assignedToName) {
+                      {{ ticket.assignedToName }}
+                    } @else if (
+                      ticket.resolvedByName &&
+                      (ticket.status === 'Resolved' || ticket.status === 'Closed')
+                    ) {
+                      Resolved by {{ ticket.resolvedByName }}
+                    } @else {
+                      Unassigned
+                    }
+                  </td>
                   <td>
                     <div class="row-actions">
                       @if (ticket.canReview) {

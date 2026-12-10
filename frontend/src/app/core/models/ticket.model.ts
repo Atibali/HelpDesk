@@ -84,6 +84,7 @@ export interface TicketListItem {
   createdByName: string;
   assignedToUserId: number | null;
   assignedToName: string | null;
+  resolvedByName: string | null;
   isQueuedForAssignment: boolean;
   assignmentState: 'Assigned' | 'Queued' | 'Unassigned' | string;
   attachmentCount: number;

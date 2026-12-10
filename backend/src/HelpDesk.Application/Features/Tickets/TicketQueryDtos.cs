@@ -35,7 +35,8 @@ public sealed record TicketListItemDto(
     int AttachmentCount,
     int CommentCount,
     DateTime CreatedAtUtc,
-    DateTime? UpdatedAtUtc);
+    DateTime? UpdatedAtUtc,
+    string? ResolvedByName);
 
 public sealed record TicketCommentDto(
     int Id,

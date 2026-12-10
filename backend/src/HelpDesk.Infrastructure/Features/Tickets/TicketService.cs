@@ -179,7 +179,8 @@ public sealed class TicketService(
                 t.Attachments.Count,
                 t.Comments.Count(c => viewer.RoleId != (int)UserRole.Employee || !c.IsInternalNote),
                 t.CreatedAtUtc,
-                t.UpdatedAtUtc))
+                t.UpdatedAtUtc,
+                t.ResolvedByUser != null ? t.ResolvedByUser.FullName : null))
             .ToListAsync(cancellationToken);
 
         return ServiceResult<PagedResult<TicketListItemDto>>.Ok(

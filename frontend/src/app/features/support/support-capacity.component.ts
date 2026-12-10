@@ -27,7 +27,6 @@ export class SupportCapacityComponent implements OnInit {
   protected readonly isAdmin = computed(() => this.authService.userRole() === 'Admin');
   protected readonly loading = signal(true);
   protected readonly saving = signal(false);
-  protected readonly processingQueue = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly successMessage = signal<string | null>(null);
 
@@ -135,26 +134,6 @@ export class SupportCapacityComponent implements OnInit {
           this.saving.set(false);
         }
       });
-  }
-
-  protected processWaitingQueue(): void {
-    if (this.processingQueue()) return;
-
-    this.processingQueue.set(true);
-    this.errorMessage.set(null);
-    this.successMessage.set(null);
-
-    this.supportService.processQueue().subscribe({
-      next: (res) => {
-        this.successMessage.set(res.message);
-        this.processingQueue.set(false);
-        this.loadData();
-      },
-      error: (err: unknown) => {
-        this.errorMessage.set(this.extractError(err, 'Unable to process waiting queue.'));
-        this.processingQueue.set(false);
-      }
-    });
   }
 
   protected openEditMember(member: SupportMemberStatus): void {

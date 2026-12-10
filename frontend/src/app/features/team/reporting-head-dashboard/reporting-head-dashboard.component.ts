@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { forkJoin } from 'rxjs';
 import { ReportingHeadDashboard, ReportingHeadTicket } from '../../../core/models/reporting-head.model';
 import { ReviewDecision } from '../../../core/models/ticket.model';
 import { DepartmentItem } from '../../../core/models/user-management.model';
@@ -77,10 +78,18 @@ export class ReportingHeadDashboardComponent implements OnInit {
   ngOnInit(): void {
     if (this.isAdmin()) {
       this.userService.getDepartments().subscribe({
-        next: (res) => this.departments.set(res.data ?? []),
-        error: () => undefined
+        next: (res) => {
+          this.departments.set(res.data ?? []);
+          this.loadDashboard();
+        },
+        error: (err: unknown) => {
+          this.loading.set(false);
+          this.errorMessage.set(this.extractError(err, 'Unable to load departments.'));
+        }
       });
+      return;
     }
+
     this.loadDashboard();
   }
 
@@ -88,12 +97,39 @@ export class ReportingHeadDashboardComponent implements OnInit {
     this.loading.set(true);
     this.errorMessage.set(null);
 
+    if (this.isAdmin() && this.selectedDepartmentId === undefined) {
+      const departments = this.departments();
+      if (departments.length === 0) {
+        this.loading.set(false);
+        this.errorMessage.set('No active teams are available to report.');
+        return;
+      }
+
+      forkJoin(departments.map((department) => this.reportingHeadService.getDashboard(department.id))).subscribe({
+        next: (responses) => {
+          const dashboards = responses.map((response) => response.data);
+          if (dashboards.some((data) => data === null)) {
+            this.loading.set(false);
+            this.errorMessage.set('Unable to load all team dashboards.');
+            return;
+          }
+
+          this.dashboard.set(
+            this.combineDashboards(dashboards.filter((data): data is ReportingHeadDashboard => data !== null))
+          );
+          this.loading.set(false);
+        },
+        error: (err: unknown) => {
+          this.loading.set(false);
+          this.errorMessage.set(this.extractError(err, 'Unable to load reporting head dashboard.'));
+        }
+      });
+      return;
+    }
+
     this.reportingHeadService.getDashboard(this.selectedDepartmentId).subscribe({
       next: (res) => {
         this.dashboard.set(res.data);
-        if (this.isAdmin() && !this.selectedDepartmentId && res.data) {
-          this.selectedDepartmentId = res.data.summary.departmentId;
-        }
         this.loading.set(false);
       },
       error: (err: unknown) => {
@@ -101,6 +137,32 @@ export class ReportingHeadDashboardComponent implements OnInit {
         this.errorMessage.set(this.extractError(err, 'Unable to load reporting head dashboard.'));
       }
     });
+  }
+
+  private combineDashboards(dashboards: ReportingHeadDashboard[]): ReportingHeadDashboard {
+    const summaries = dashboards.map((data) => data.summary);
+    const sum = (getValue: (summary: (typeof summaries)[number]) => number): number =>
+      summaries.reduce((total, summary) => total + getValue(summary), 0);
+
+    return {
+      summary: {
+        departmentId: 0,
+        departmentCode: 'ALL',
+        departmentName: 'All Teams',
+        totalTickets: sum((summary) => summary.totalTickets),
+        pendingReviewCount: sum((summary) => summary.pendingReviewCount),
+        approvedCount: sum((summary) => summary.approvedCount),
+        rejectedCount: sum((summary) => summary.rejectedCount),
+        openOrAssignedCount: sum((summary) => summary.openOrAssignedCount),
+        inProgressCount: sum((summary) => summary.inProgressCount),
+        resolvedCount: sum((summary) => summary.resolvedCount),
+        closedCount: sum((summary) => summary.closedCount),
+        reopenedCount: sum((summary) => summary.reopenedCount),
+        teamMemberCount: dashboards.reduce((total, data) => total + data.teamMembers.length, 0)
+      },
+      teamMembers: dashboards.flatMap((data) => data.teamMembers),
+      tickets: dashboards.flatMap((data) => data.tickets)
+    };
   }
 
   protected openReviewModal(ticket: ReportingHeadTicket, decision: ReviewDecision): void {

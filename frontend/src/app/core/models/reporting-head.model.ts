@@ -36,6 +36,7 @@ export interface ReportingHeadTicket {
   createdByUserId: number;
   createdByName: string;
   assignedToName: string | null;
+  resolvedByName: string | null;
   attachmentCount: number;
   commentCount: number;
   createdAtUtc: string;

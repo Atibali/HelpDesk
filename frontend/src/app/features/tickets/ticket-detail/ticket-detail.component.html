@@ -290,11 +290,21 @@
               <dd>{{ formatStatusLabel(t.status) }}</dd>
             </div>
             <div>
-              <dt>Assignment State</dt>
+              <dt>Assignment / Resolution</dt>
               <dd>
-                <span class="assign-pill" [attr.data-assign]="t.assignmentState">
-                  {{ t.assignmentState }}
-                </span>
+                @if (
+                  !t.assignedToName &&
+                  t.resolvedByName &&
+                  (t.status === 'Resolved' || t.status === 'Closed')
+                ) {
+                  <span class="assign-pill" data-assign="resolved">
+                    Resolved manually by {{ t.resolvedByName }}
+                  </span>
+                } @else {
+                  <span class="assign-pill" [attr.data-assign]="t.assignmentState">
+                    {{ t.assignmentState }}
+                  </span>
+                }
               </dd>
             </div>
             <div>
@@ -307,6 +317,11 @@
                   }
                 } @else if (t.isQueuedForAssignment) {
                   Waiting in queue @if (t.queuePosition) { (Position #{{ t.queuePosition }}) }
+                } @else if (
+                  t.resolvedByName &&
+                  (t.status === 'Resolved' || t.status === 'Closed')
+                ) {
+                  No assignee
                 } @else {
                   Not assigned yet
                 }
