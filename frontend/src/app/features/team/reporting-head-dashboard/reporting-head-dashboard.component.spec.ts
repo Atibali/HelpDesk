@@ -11,22 +11,23 @@ import { ReportingHeadDashboardComponent } from './reporting-head-dashboard.comp
 
 describe('ReportingHeadDashboardComponent', () => {
   let userRole: string;
+  let ticketIsResolved: boolean;
   let reportingHeadService: { getDashboard: ReturnType<typeof vi.fn> };
   let userService: { getDepartments: ReturnType<typeof vi.fn> };
 
-  const dashboardFor = (departmentId: number): ReportingHeadDashboard => {
+  const dashboardFor = (departmentId: number, isResolved: boolean): ReportingHeadDashboard => {
     const ticket: ReportingHeadTicket = {
       id: departmentId,
       ticketNumber: `TKT-${departmentId}`,
       title: `Ticket ${departmentId}`,
       category: 'Hardware',
       priority: 'High',
-      status: 'Resolved',
+      status: isResolved ? 'Resolved' : 'InProgress',
       reviewStatus: 'Pending',
       createdByUserId: departmentId,
       createdByName: `Requester ${departmentId}`,
-      assignedToName: null,
-      resolvedByName: `Admin ${departmentId}`,
+      assignedToName: `Alex Support ${departmentId}`,
+      resolvedByName: isResolved ? `Admin ${departmentId}` : null,
       attachmentCount: 0,
       commentCount: 0,
       createdAtUtc: '2026-01-01T00:00:00Z',
@@ -48,8 +49,8 @@ describe('ReportingHeadDashboardComponent', () => {
         approvedCount: 0,
         rejectedCount: 0,
         openOrAssignedCount: 0,
-        inProgressCount: 0,
-        resolvedCount: 1,
+        inProgressCount: isResolved ? 0 : 1,
+        resolvedCount: isResolved ? 1 : 0,
         closedCount: 0,
         reopenedCount: 0,
         teamMemberCount: 1
@@ -72,12 +73,13 @@ describe('ReportingHeadDashboardComponent', () => {
 
   beforeEach(() => {
     userRole = 'Admin';
+    ticketIsResolved = true;
     reportingHeadService = {
-      getDashboard: vi.fn((departmentId: number) =>
+      getDashboard: vi.fn((departmentId: number | undefined) =>
         of({
           success: true,
           message: 'Dashboard loaded.',
-          data: dashboardFor(departmentId)
+          data: dashboardFor(departmentId ?? 1, ticketIsResolved)
         })
       )
     };
@@ -113,10 +115,25 @@ describe('ReportingHeadDashboardComponent', () => {
     expect(reportingHeadService.getDashboard.mock.calls.map(([departmentId]) => departmentId)).toEqual([1, 2]);
     expect(fixture.nativeElement.querySelector('h1')?.textContent).toContain('All Teams');
     expect(fixture.nativeElement.querySelectorAll('tbody tr')).toHaveLength(4);
-    expect(fixture.nativeElement.querySelector('tbody tr td:nth-child(6)')?.textContent).toContain(
-      'Resolved by Admin 1'
-    );
+    const assignedToOrResolver = fixture.nativeElement.querySelector('tbody tr td:nth-child(6)')?.textContent;
+    expect(assignedToOrResolver).toContain('Resolved by Admin 1');
+    expect(assignedToOrResolver).not.toContain('Alex Support 1');
     expect(fixture.nativeElement.querySelector('a[routerLink="/team"]')).toBeNull();
+  });
+
+  it('shows the assigned support member when a ticket is not resolved', () => {
+    userRole = 'ReportingHead';
+    ticketIsResolved = false;
+    const fixture = TestBed.createComponent(ReportingHeadDashboardComponent);
+    fixture.detectChanges();
+
+    const buttons = fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>;
+    const allTicketsTab = Array.from(buttons).find((button) => button.textContent?.includes('All Tickets'));
+    expect(allTicketsTab).toBeDefined();
+    allTicketsTab?.click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('tbody tr td:nth-child(6)')?.textContent).toContain('Alex Support 1');
   });
 
   it('keeps Team Directory available to Reporting Heads', () => {

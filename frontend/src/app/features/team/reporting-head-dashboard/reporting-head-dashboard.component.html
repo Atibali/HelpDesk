@@ -154,13 +154,13 @@
                     }
                   </td>
                   <td>
-                    @if (ticket.assignedToName) {
-                      {{ ticket.assignedToName }}
-                    } @else if (
+                    @if (
                       ticket.resolvedByName &&
                       (ticket.status === 'Resolved' || ticket.status === 'Closed')
                     ) {
                       Resolved by {{ ticket.resolvedByName }}
+                    } @else if (ticket.assignedToName) {
+                      {{ ticket.assignedToName }}
                     } @else {
                       Unassigned
                     }

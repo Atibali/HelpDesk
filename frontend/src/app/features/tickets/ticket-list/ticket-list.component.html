@@ -119,17 +119,17 @@
                   <div class="secondary-cell">{{ ticket.departmentName }}</div>
                 </td>
                 <td>
-                  @if (ticket.assignedToName) {
-                    <div class="primary-cell">{{ ticket.assignedToName }}</div>
-                    <span class="assign-pill assigned">{{ ticket.assignmentState || 'Assigned' }}</span>
-                  } @else if (ticket.isQueuedForAssignment) {
-                    <span class="assign-pill queued">Queued</span>
-                  } @else if (
+                  @if (
                     ticket.resolvedByName &&
                     (ticket.status === 'Resolved' || ticket.status === 'Closed')
                   ) {
                     <div class="primary-cell">{{ ticket.resolvedByName }}</div>
                     <span class="assign-pill assigned">Resolved by</span>
+                  } @else if (ticket.assignedToName) {
+                    <div class="primary-cell">{{ ticket.assignedToName }}</div>
+                    <span class="assign-pill assigned">{{ ticket.assignmentState || 'Assigned' }}</span>
+                  } @else if (ticket.isQueuedForAssignment) {
+                    <span class="assign-pill queued">Queued</span>
                   } @else {
                     <span class="assign-pill unassigned">Unassigned</span>
                   }

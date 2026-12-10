@@ -129,6 +129,32 @@ public sealed class TicketWorkflowServiceTests
     }
 
     [Fact]
+    public async Task AdminResolvesAssignedTicket_TicketListIncludesAssigneeAndResolver()
+    {
+        await using var db = CreateDb(TicketStatus.InProgress, assignedTo: 3);
+        var sut = new TicketService(db, new SqlTicketNumberGenerator(db));
+        var admin = new CurrentUserContext(5, nameof(UserRole.Admin), 2);
+
+        var resolved = await sut.ResolveTicketAsync(
+            50,
+            new ResolveTicketRequest { ResolutionNotes = "Resolved manually by the administrator." },
+            admin);
+        Assert.True(resolved.Succeeded);
+
+        var closed = await sut.ReviewTicketAsync(
+            50,
+            new ReviewTicketRequest { Decision = ReviewStatus.Approved, CloseTicket = true },
+            admin);
+        Assert.True(closed.Succeeded);
+
+        var result = await sut.GetTicketsAsync(new TicketFilterQuery(), admin);
+        Assert.True(result.Succeeded);
+        var listedTicket = Assert.Single(result.Data!.Items);
+        Assert.Equal("Sam Support", listedTicket.AssignedToName);
+        Assert.Equal("Admin", listedTicket.ResolvedByName);
+    }
+
+    [Fact]
     public async Task InvalidTransitions_AreRejected()
     {
         await using var db = CreateDb(TicketStatus.Open, assignedTo: 3);
