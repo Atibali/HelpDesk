@@ -148,3 +148,4 @@ When running `HelpDesk.Api` in the `Development` environment, `DatabaseSeeder` i
 
 - [System Architecture](docs/ARCHITECTURE.md)
 - [Git Workflow & Branching Guidelines](docs/GIT_WORKFLOW.md)
+- [API Performance Testing with k6](docs/qa/PERFORMANCE_TESTING_K6.md)
