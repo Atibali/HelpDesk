@@ -1,5 +1,7 @@
 import { Routes } from '@angular/router';
 import { authGuard, guestGuard, roleGuard } from './core/guards/auth.guard';
+import { AdminDashboardComponent } from './features/admin/admin-dashboard/admin-dashboard.component';
+import { AdminSettingsComponent } from './features/admin/admin-settings/admin-settings.component';
 import { UserManagementComponent } from './features/admin/user-management/user-management.component';
 import { LoginComponent } from './features/auth/login/login.component';
 import { HomeComponent } from './features/home/home.component';
@@ -64,6 +66,22 @@ export const routes: Routes = [
         canActivate: [roleGuard],
         data: {
           roles: ['ReportingHead', 'Admin']
+        }
+      },
+      {
+        path: 'admin-dashboard',
+        component: AdminDashboardComponent,
+        canActivate: [roleGuard],
+        data: {
+          roles: ['Admin']
+        }
+      },
+      {
+        path: 'admin-settings',
+        component: AdminSettingsComponent,
+        canActivate: [roleGuard],
+        data: {
+          roles: ['Admin']
         }
       },
       {

@@ -1,0 +1,107 @@
+<div class="admin-dashboard">
+  @if (loading() && !dashboard()) {
+    <section class="state-card">Loading administrator overview...</section>
+  } @else if (dashboard(); as data) {
+    <header class="hero-card">
+      <div>
+        <div class="eyebrow">
+          <span class="role-badge">System Administration</span>
+          <span>{{ data.users.activeDepartments }} active department(s)</span>
+        </div>
+        <h1>Admin Control &amp; System Overview</h1>
+        <p>Organization-wide ticket activity, team coverage, and department health.</p>
+      </div>
+
+      <button type="button" class="btn-secondary" (click)="loadDashboard()">Refresh</button>
+    </header>
+
+    <section class="kpi-grid" aria-label="System Metrics">
+      <article class="kpi-card">
+        <span class="kpi-label">Total Tickets</span>
+        <span class="kpi-value">{{ data.tickets.totalTickets }}</span>
+        <span class="kpi-hint">
+          {{ data.tickets.openCount + data.tickets.assignedCount + data.tickets.inProgressCount + data.tickets.reopenedCount }} active ·
+          {{ data.tickets.closedCount }} closed
+        </span>
+      </article>
+
+      <article class="kpi-card kpi-warn">
+        <span class="kpi-label">Awaiting Review / Queue</span>
+        <span class="kpi-value">{{ data.tickets.pendingReviewCount + data.tickets.queuedCount }}</span>
+        <span class="kpi-hint">
+          {{ data.tickets.pendingReviewCount }} resolved awaiting review · {{ data.tickets.queuedCount }} queued
+        </span>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-label">Active Users</span>
+        <span class="kpi-value">{{ data.users.activeUsers }} / {{ data.users.totalUsers }}</span>
+        <span class="kpi-hint">
+          {{ data.users.employeeCount }} emp · {{ data.users.supportTeamCount }} support · {{ data.users.reportingHeadCount }} heads
+        </span>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-label">Support Capacity</span>
+        <span class="kpi-value">{{ data.capacity.eligibleNowCount }} / {{ data.capacity.totalMembers }}</span>
+        <span class="kpi-hint">
+          Auto-assign: {{ data.settings.autoAssignmentEnabled ? 'ON' : 'OFF' }} · Default cap {{ data.settings.defaultSupportCapacity }}
+        </span>
+      </article>
+    </section>
+
+    <section class="status-strip" aria-label="Ticket Breakdown">
+      <div class="strip-item"><span>Open</span><strong>{{ data.tickets.openCount }}</strong></div>
+      <div class="strip-item"><span>Assigned</span><strong>{{ data.tickets.assignedCount }}</strong></div>
+      <div class="strip-item"><span>In Progress</span><strong>{{ data.tickets.inProgressCount }}</strong></div>
+      <div class="strip-item"><span>Reopened</span><strong>{{ data.tickets.reopenedCount }}</strong></div>
+      <div class="strip-item"><span>Resolved</span><strong>{{ data.tickets.resolvedCount }}</strong></div>
+      <div class="strip-item"><span>Closed</span><strong>{{ data.tickets.closedCount }}</strong></div>
+      <div class="strip-item alert"><span>Critical Active</span><strong>{{ data.tickets.criticalActiveCount }}</strong></div>
+      <div class="strip-item alert"><span>High Active</span><strong>{{ data.tickets.highActiveCount }}</strong></div>
+    </section>
+
+    <section class="panel-card">
+      <div class="panel-head">
+        <h2>Department Breakdown</h2>
+        <span>{{ data.departments.length }} department(s)</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Department</th>
+              <th>Reporting Head</th>
+              <th>Active Members</th>
+              <th>Total Tickets</th>
+              <th>Active</th>
+              <th>Pending Review</th>
+              <th>Closed</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (dept of data.departments; track dept.departmentId) {
+              <tr>
+                <td>
+                  <span class="dept-code">{{ dept.departmentCode }}</span>
+                  <span class="dept-name">{{ dept.departmentName }}</span>
+                </td>
+                <td>{{ dept.reportingHeadName ?? 'Unassigned' }}</td>
+                <td>{{ dept.memberCount }}</td>
+                <td>{{ dept.totalTickets }}</td>
+                <td>{{ dept.activeTickets }}</td>
+                <td>{{ dept.pendingReviewTickets }}</td>
+                <td>{{ dept.closedTickets }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  } @else if (errorMessage(); as err) {
+    <section class="state-card">
+      <p>{{ err }}</p>
+      <button type="button" class="btn-secondary" (click)="loadDashboard()">Retry</button>
+    </section>
+  }
+</div>

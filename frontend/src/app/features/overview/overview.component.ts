@@ -44,6 +44,10 @@ export class OverviewComponent implements OnInit {
       void this.router.navigateByUrl('/reporting-head', { replaceUrl: true });
       return;
     }
+    if (role === 'Admin') {
+      void this.router.navigateByUrl('/admin-dashboard', { replaceUrl: true });
+      return;
+    }
 
     this.loadTicketStats();
 

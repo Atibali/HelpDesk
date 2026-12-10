@@ -48,15 +48,19 @@ export class MainLayoutComponent implements OnInit {
   });
 
   private readonly allNavItems: NavItem[] = [
-    { label: 'Dashboard', route: '/dashboard', roles: ['Employee', 'Admin'] },
+    { label: 'Dashboard', route: '/dashboard', roles: ['Employee'] },
+    { label: 'Admin Dashboard', route: '/admin-dashboard', roles: ['Admin'] },
     { label: 'Support Dashboard', route: '/support-dashboard', roles: ['SupportTeam'] },
     { label: 'Team Dashboard', route: '/reporting-head', roles: ['ReportingHead'] },
-    { label: 'Tickets', route: '/tickets' },
-    { label: 'New Ticket', route: '/tickets/new' },
+    { label: 'Tickets', route: '/tickets', roles: ['Employee', 'SupportTeam', 'ReportingHead'] },
+    { label: 'New Ticket', route: '/tickets/new', roles: ['Employee'] },
+    { label: 'All Tickets', route: '/tickets', roles: ['Admin'] },
+    { label: 'Reviews', route: '/reporting-head', roles: ['Admin'] },
     { label: 'Availability', route: '/support-capacity', roles: ['SupportTeam'] },
     { label: 'Team Directory', route: '/team', roles: ['ReportingHead'] },
-    { label: 'Support Capacity', route: '/support-capacity', roles: ['Admin'] },
-    { label: 'User Management', route: '/admin', roles: ['Admin'] }
+    { label: 'Support Load & Queue', route: '/support-capacity', roles: ['Admin'] },
+    { label: 'Manage Users', route: '/admin', roles: ['Admin'] },
+    { label: 'System Configuration', route: '/admin-settings', roles: ['Admin'] }
   ];
 
   protected readonly visibleNavItems = computed(() => {
