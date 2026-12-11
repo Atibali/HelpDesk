@@ -3,11 +3,13 @@ using HelpDesk.Application.Common.Options;
 using HelpDesk.Application.Features.Admin;
 using HelpDesk.Application.Features.Auth;
 using HelpDesk.Application.Features.Departments;
+using HelpDesk.Application.Features.Notifications;
 using HelpDesk.Application.Features.ReportingHead;
 using HelpDesk.Application.Features.Support;
 using HelpDesk.Application.Features.Tickets;
 using HelpDesk.Application.Features.Users;
 using HelpDesk.Infrastructure.Features.Admin;
+using HelpDesk.Infrastructure.Features.Notifications;
 using HelpDesk.Infrastructure.Features.ReportingHead;
 using HelpDesk.Infrastructure.Features.Tickets;
 using HelpDesk.Infrastructure.Persistence;
@@ -57,6 +59,7 @@ public static class DependencyInjection
         services.AddScoped<ITicketAssignmentService, TicketAssignmentService>();
         services.AddScoped<IReportingHeadService, ReportingHeadService>();
         services.AddScoped<IAdminService, AdminService>();
+        services.AddScoped<INotificationService, NotificationService>();
         
         return services;
     }

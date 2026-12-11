@@ -57,6 +57,56 @@
       </div>
 
       <div class="topbar-right">
+        <div class="notif-wrap">
+          <button
+            type="button"
+            class="notif-btn"
+            (click)="toggleNotifications()"
+            aria-label="Toggle notifications"
+          >
+            <span>Alerts</span>
+            @if (unreadCount() > 0) {
+              <span class="notif-badge">{{ unreadCount() }}</span>
+            }
+          </button>
+
+          @if (notificationsOpen()) {
+            <section class="notif-dropdown" aria-label="Recent notifications">
+              <div class="notif-head">
+                <strong>Notifications ({{ unreadCount() }} unread)</strong>
+                <div class="notif-head-actions">
+                  @if (unreadCount() > 0) {
+                    <button type="button" class="link-btn" (click)="markAllNotificationsRead()">
+                      Mark all read
+                    </button>
+                  }
+                  <a class="link-btn" routerLink="/notifications" (click)="closeNotifications()">
+                    View all
+                  </a>
+                </div>
+              </div>
+
+              @if (notifications().length === 0) {
+                <div class="notif-empty">No notifications yet.</div>
+              } @else {
+                <ul class="notif-dropdown-list">
+                  @for (item of notifications().slice(0, 6); track item.id) {
+                    <li
+                      class="notif-dropdown-item"
+                      [class.unread]="!item.isRead"
+                      (click)="openNotificationItem(item)"
+                    >
+                      <div class="notif-row-title">{{ item.title }}</div>
+                      <div class="notif-row-msg">{{ item.message }}</div>
+                      <div class="notif-row-time">{{ item.createdAtUtc | date: 'short' }}</div>
+                    </li>
+                  }
+                </ul>
+              }
+            </section>
+          }
+        </div>
+
         @if (currentUser(); as user) {
           @if (user.departmentName) {
             <span class="dept-chip">{{ user.departmentName }}</span>
@@ -68,6 +118,18 @@
         }
       </div>
     </header>
+
+    @if (latestAlert(); as alert) {
+      <div class="alert-toast" role="status">
+        <div class="alert-toast-text" (click)="openNotificationItem(alert)">
+          <strong>{{ alert.title }}:</strong>
+          <span>{{ alert.message }}</span>
+        </div>
+        <button type="button" class="alert-close" (click)="dismissAlert()" aria-label="Dismiss alert">
+          ×
+        </button>
+      </div>
+    }
 
     <main class="content">
       <router-outlet />

@@ -1,8 +1,11 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { DatePipe } from '@angular/common';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { environment } from '../../../../environments/environment';
+import { NotificationItem } from '../../../core/models/notification.model';
 import { AuthService } from '../../../core/services/auth.service';
 import { HealthService } from '../../../core/services/health.service';
+import { NotificationService } from '../../../core/services/notification.service';
 
 interface NavItem {
   label: string;
@@ -20,18 +23,25 @@ const ROLE_LABELS: Record<string, string> = {
 @Component({
   selector: 'app-main-layout',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, DatePipe],
   templateUrl: './main-layout.component.html',
   styleUrl: './main-layout.component.scss'
 })
 export class MainLayoutComponent implements OnInit {
   private readonly healthService = inject(HealthService);
   private readonly authService = inject(AuthService);
+  private readonly notificationService = inject(NotificationService);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly appName = environment.appName;
   protected readonly sidebarOpen = signal(false);
+  protected readonly notificationsOpen = signal(false);
   protected readonly serviceOnline = signal<boolean | null>(null);
   protected readonly currentUser = this.authService.currentUser;
+  protected readonly notifications = this.notificationService.notifications;
+  protected readonly unreadCount = this.notificationService.unreadCount;
+  protected readonly latestAlert = this.notificationService.latestAlert;
 
   protected readonly roleLabel = computed(() => {
     const role = this.currentUser()?.role ?? '';
@@ -73,6 +83,10 @@ export class MainLayoutComponent implements OnInit {
       next: (res) => this.serviceOnline.set(res.success),
       error: () => this.serviceOnline.set(false)
     });
+
+    this.refreshNotifications();
+    const timer = setInterval(() => this.refreshNotifications(), 30000);
+    this.destroyRef.onDestroy(() => clearInterval(timer));
   }
 
   protected toggleSidebar(): void {
@@ -83,8 +97,47 @@ export class MainLayoutComponent implements OnInit {
     this.sidebarOpen.set(false);
   }
 
+  protected toggleNotifications(): void {
+    const next = !this.notificationsOpen();
+    this.notificationsOpen.set(next);
+    if (next) {
+      this.refreshNotifications();
+    }
+  }
+
+  protected closeNotifications(): void {
+    this.notificationsOpen.set(false);
+  }
+
+  protected openNotificationItem(item: NotificationItem): void {
+    this.notificationsOpen.set(false);
+    if (!item.isRead) {
+      this.notificationService.markAsRead(item.id).subscribe({ error: () => undefined });
+    }
+    if (item.ticketId) {
+      void this.router.navigate(['/tickets', item.ticketId]);
+    } else {
+      void this.router.navigate(['/notifications']);
+    }
+  }
+
+  protected markAllNotificationsRead(): void {
+    this.notificationService.markAllAsRead().subscribe({ error: () => undefined });
+  }
+
+  protected dismissAlert(): void {
+    this.notificationService.dismissAlert();
+  }
+
   protected onLogout(): void {
     this.closeSidebar();
+    this.closeNotifications();
+    this.notificationService.resetState();
     this.authService.logout(true);
+  }
+
+  private refreshNotifications(): void {
+    if (!this.authService.isAuthenticated()) return;
+    this.notificationService.loadNotifications(false, 20).subscribe({ error: () => undefined });
   }
 }

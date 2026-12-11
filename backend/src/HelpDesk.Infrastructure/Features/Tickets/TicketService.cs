@@ -83,6 +83,15 @@ public sealed class TicketService(
             CreatedAtUtc = nowUtc
         });
 
+        AddNotifications(
+            ticket,
+            [employee.Department.ReportingHeadId],
+            employee.Id,
+            NotificationEventType.TicketCreated,
+            $"New ticket {ticket.TicketNumber}",
+            $"{employee.FullName} raised \"{ticket.Title}\" ({ticket.Priority} priority).",
+            nowUtc);
+
         if (assignmentService is not null)
         {
             await assignmentService.TryAssignTicketAsync(ticket, cancellationToken: cancellationToken);
@@ -297,6 +306,15 @@ public sealed class TicketService(
             string.IsNullOrWhiteSpace(request.Note) ? $"Status changed to {request.TargetStatus}." : request.Note.Trim(),
             now);
 
+        AddNotifications(
+            ticket,
+            [ticket.CreatedByUserId, ticket.AssignedToUserId],
+            actor!.Id,
+            NotificationEventType.StatusChanged,
+            $"{ticket.TicketNumber} status changed to {request.TargetStatus}",
+            $"Ticket \"{ticket.Title}\" moved from {oldStatus} to {request.TargetStatus}.",
+            now);
+
         await dbContext.SaveChangesAsync(cancellationToken);
 
         return await ReloadDetailResultAsync(ticket.Id, actor!, $"Ticket moved to {request.TargetStatus}.", cancellationToken);
@@ -342,6 +360,21 @@ public sealed class TicketService(
 
         AddAudit(ticket, actor, AuditActionType.Resolved, "Status",
             oldStatus.ToString(), nameof(TicketStatus.Resolved), notes, now);
+
+        var headId = await dbContext.Departments
+            .AsNoTracking()
+            .Where(d => d.Id == ticket.DepartmentId)
+            .Select(d => d.ReportingHeadId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        AddNotifications(
+            ticket,
+            [ticket.CreatedByUserId, headId],
+            actor.Id,
+            NotificationEventType.TicketResolved,
+            $"{ticket.TicketNumber} resolved",
+            $"Ticket \"{ticket.Title}\" was marked Resolved by {actor.FullName} and is ready for review.",
+            now);
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -407,6 +440,15 @@ public sealed class TicketService(
         AddAudit(ticket, actor, AuditActionType.Reopened, "Status",
             oldStatus.ToString(), nameof(TicketStatus.Reopened), reason, now);
 
+        AddNotifications(
+            ticket,
+            [ticket.AssignedToUserId, ticket.CreatedByUserId],
+            actor.Id,
+            NotificationEventType.TicketReopened,
+            $"{ticket.TicketNumber} reopened",
+            $"Ticket \"{ticket.Title}\" was reopened by {actor.FullName}: {reason}",
+            now);
+
         if (assignmentService is not null && !await CanRetainAssigneeAsync(ticket, cancellationToken))
         {
             await assignmentService.TryAssignTicketAsync(
@@ -456,6 +498,15 @@ public sealed class TicketService(
         var remarks = string.IsNullOrWhiteSpace(request.Remarks) ? "Ticket closed." : request.Remarks.Trim();
         AddAudit(ticket, actor, AuditActionType.Closed, "Status",
             oldStatus.ToString(), nameof(TicketStatus.Closed), remarks, now);
+
+        AddNotifications(
+            ticket,
+            [ticket.CreatedByUserId, ticket.AssignedToUserId],
+            actor.Id,
+            NotificationEventType.TicketClosed,
+            $"{ticket.TicketNumber} closed",
+            $"Ticket \"{ticket.Title}\" has been closed by {actor.FullName}.",
+            now);
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -558,6 +609,21 @@ public sealed class TicketService(
                 string.IsNullOrWhiteSpace(remarks) ? "Approved and closed by reviewer." : remarks, now);
         }
 
+        var reviewBody = request.Decision == ReviewStatus.Rejected
+            ? $"Review rejected for \"{ticket.Title}\": {remarks}"
+            : (request.CloseTicket
+                ? $"Ticket \"{ticket.Title}\" was approved and closed by {actor.FullName}."
+                : $"Ticket \"{ticket.Title}\" was approved by {actor.FullName} and is ready to close.");
+
+        AddNotifications(
+            ticket,
+            [ticket.CreatedByUserId, ticket.AssignedToUserId],
+            actor.Id,
+            NotificationEventType.TicketReviewed,
+            $"{ticket.TicketNumber} review {request.Decision.ToString().ToLowerInvariant()}",
+            reviewBody,
+            now);
+
         await dbContext.SaveChangesAsync(cancellationToken);
 
         if (freedCapacity && assignmentService is not null)
@@ -613,6 +679,15 @@ public sealed class TicketService(
 
         AddAudit(ticket, actor, AuditActionType.CommentAdded, "Comment", null, null,
             isInternal ? "Internal note added." : "Comment added.", now, isInternal);
+
+        AddNotifications(
+            ticket,
+            isInternal ? [ticket.AssignedToUserId] : [ticket.CreatedByUserId, ticket.AssignedToUserId],
+            actor.Id,
+            NotificationEventType.CommentAdded,
+            isInternal ? $"Internal note on {ticket.TicketNumber}" : $"New comment on {ticket.TicketNumber}",
+            $"{actor.FullName} posted a {(isInternal ? "internal note" : "comment")} on \"{ticket.Title}\".",
+            now);
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -854,6 +929,33 @@ public sealed class TicketService(
             IsRestricted = isRestricted,
             CreatedAtUtc = whenUtc
         });
+    }
+
+    private void AddNotifications(
+        Ticket ticket,
+        IEnumerable<int?> recipientIds,
+        int excludeUserId,
+        NotificationEventType eventType,
+        string title,
+        string message,
+        DateTime whenUtc)
+    {
+        var seen = new HashSet<int>();
+        foreach (var id in recipientIds)
+        {
+            if (!id.HasValue || id.Value == excludeUserId || !seen.Add(id.Value))
+                continue;
+
+            dbContext.Notifications.Add(new Notification
+            {
+                RecipientUserId = id.Value,
+                Ticket = ticket,
+                EventType = eventType,
+                Title = title,
+                Message = message,
+                CreatedAtUtc = whenUtc
+            });
+        }
     }
 
     private static IQueryable<Ticket> ApplyVisibilityScope(IQueryable<Ticket> query, User viewer)

@@ -5,6 +5,7 @@ import { AdminSettingsComponent } from './features/admin/admin-settings/admin-se
 import { UserManagementComponent } from './features/admin/user-management/user-management.component';
 import { LoginComponent } from './features/auth/login/login.component';
 import { HomeComponent } from './features/home/home.component';
+import { NotificationsComponent } from './features/notifications/notifications.component';
 import { OverviewComponent } from './features/overview/overview.component';
 import { SupportCapacityComponent } from './features/support/support-capacity.component';
 import { SupportDashboardComponent } from './features/support/support-dashboard/support-dashboard.component';
@@ -36,6 +37,7 @@ export const routes: Routes = [
       { path: 'tickets', component: TicketListComponent },
       { path: 'tickets/new', component: CreateTicketComponent },
       { path: 'tickets/:id', component: TicketDetailComponent },
+      { path: 'notifications', component: NotificationsComponent },
       {
         path: 'support-dashboard',
         component: SupportDashboardComponent,

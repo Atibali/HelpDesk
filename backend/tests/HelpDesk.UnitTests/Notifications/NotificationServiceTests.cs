@@ -1,0 +1,127 @@
+using HelpDesk.Application.Common.Models;
+using HelpDesk.Application.Features.Support;
+using HelpDesk.Application.Features.Tickets;
+using HelpDesk.Domain.Constants;
+using HelpDesk.Domain.Entities;
+using HelpDesk.Domain.Enums;
+using HelpDesk.Infrastructure.Features.Notifications;
+using HelpDesk.Infrastructure.Features.Tickets;
+using HelpDesk.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace HelpDesk.UnitTests.Notifications;
+
+public sealed class NotificationServiceTests
+{
+    private sealed class FixedTicketNumberGenerator : ITicketNumberGenerator
+    {
+        public Task<string> NextTicketNumberAsync(DateTime utcNow, CancellationToken cancellationToken = default)
+            => Task.FromResult($"TKT-{utcNow.Year}-09001");
+    }
+
+    private static HelpDeskDbContext CreateDb()
+    {
+        var options = new DbContextOptionsBuilder<HelpDeskDbContext>()
+            .UseInMemoryDatabase($"NotifTests_{Guid.NewGuid()}")
+            .Options;
+
+        var db = new HelpDeskDbContext(options);
+
+        db.Roles.AddRange(
+            new Role { Id = (int)UserRole.Employee, Name = nameof(UserRole.Employee), Description = "Employee" },
+            new Role { Id = (int)UserRole.SupportTeam, Name = nameof(UserRole.SupportTeam), Description = "SupportTeam" },
+            new Role { Id = (int)UserRole.ReportingHead, Name = nameof(UserRole.ReportingHead), Description = "ReportingHead" }
+        );
+        db.Departments.Add(new Department
+        {
+            Id = 2,
+            Code = "ENG",
+            Name = "Engineering",
+            ReportingHeadId = 3,
+            IsActive = true
+        });
+        db.SystemSettings.AddRange(
+            new SystemSetting { Id = 1, SettingKey = SystemSettingKeys.DefaultSupportCapacity, SettingValue = "3" },
+            new SystemSetting { Id = 2, SettingKey = SystemSettingKeys.AutoAssignmentEnabled, SettingValue = "true" }
+        );
+        db.Users.AddRange(
+            new User { Id = 1, EmployeeCode = "EMP1", FullName = "Jamie Emp", Email = "emp@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.Employee, DepartmentId = 2, IsActive = true },
+            new User
+            {
+                Id = 2, EmployeeCode = "SUP1", FullName = "Alex Support", Email = "sup@helpdesk.local", PasswordHash = "x",
+                RoleId = (int)UserRole.SupportTeam, DepartmentId = 2, IsActive = true,
+                SupportProfile = new SupportProfile { UserId = 2, IsAvailable = true, IsEligibleForAutoAssign = true, MaxActiveTickets = 3 }
+            },
+            new User { Id = 3, EmployeeCode = "HED1", FullName = "Morgan Head", Email = "head@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.ReportingHead, DepartmentId = 2, IsActive = true }
+        );
+
+        db.SaveChanges();
+        return db;
+    }
+
+    [Fact]
+    public async Task TicketLifecycleEvents_GenerateNotificationsAndHideInternalNotesFromCreator()
+    {
+        await using var db = CreateDb();
+        var assignmentService = new TicketAssignmentService(db);
+        var ticketService = new TicketService(db, new FixedTicketNumberGenerator(), assignmentService);
+        var notifService = new NotificationService(db);
+
+        var emp = new CurrentUserContext(1, nameof(UserRole.Employee), 2);
+        var sup = new CurrentUserContext(2, nameof(UserRole.SupportTeam), 2);
+        var head = new CurrentUserContext(3, nameof(UserRole.ReportingHead), 2);
+
+        var created = await ticketService.CreateTicketAsync(
+            new CreateTicketRequest("Printer jam", "Office printer jams on duplex pages.", TicketCategory.Hardware, TicketPriority.High),
+            emp);
+        Assert.True(created.Succeeded);
+        var ticketId = created.Data!.Id;
+
+        // Head receives TicketCreated; Support receives TicketAssigned; Employee receives TicketAssigned
+        var supNotifs = await notifService.GetMyNotificationsAsync(2);
+        Assert.Contains(supNotifs.Data!.Items, n => n.EventType == nameof(NotificationEventType.TicketAssigned));
+
+        var headNotifs = await notifService.GetMyNotificationsAsync(3);
+        Assert.Contains(headNotifs.Data!.Items, n => n.EventType == nameof(NotificationEventType.TicketCreated));
+
+        // Internal note from Support must NOT notify Employee creator
+        await ticketService.AddCommentAsync(ticketId, new AddCommentRequest { CommentText = "Internal hardware note", IsInternalNote = true }, sup);
+        var empAfterInternal = await notifService.GetMyNotificationsAsync(1);
+        Assert.DoesNotContain(empAfterInternal.Data!.Items, n => n.EventType == nameof(NotificationEventType.CommentAdded));
+
+        // Resolve notifies Employee & Reporting Head
+        await ticketService.ResolveTicketAsync(ticketId, new ResolveTicketRequest { ResolutionNotes = "Replaced paper rollers." }, sup);
+        var headAfterResolve = await notifService.GetMyNotificationsAsync(3);
+        Assert.Contains(headAfterResolve.Data!.Items, n => n.EventType == nameof(NotificationEventType.TicketResolved));
+
+        // Approve & Close triggers TicketReviewed
+        await ticketService.ReviewTicketAsync(ticketId, new ReviewTicketRequest { Decision = ReviewStatus.Approved, CloseTicket = true }, head);
+        var empAfterReview = await notifService.GetMyNotificationsAsync(1);
+        Assert.Contains(empAfterReview.Data!.Items, n => n.EventType == nameof(NotificationEventType.TicketReviewed));
+    }
+
+    [Fact]
+    public async Task MarkAsReadAndMarkAllAsRead_EnforceOwnershipAndUpdateUnreadCount()
+    {
+        await using var db = CreateDb();
+        db.Notifications.AddRange(
+            new Notification { Id = 1, RecipientUserId = 1, EventType = NotificationEventType.TicketAssigned, Title = "N1", Message = "Msg 1", IsRead = false },
+            new Notification { Id = 2, RecipientUserId = 1, EventType = NotificationEventType.StatusChanged, Title = "N2", Message = "Msg 2", IsRead = false }
+        );
+        await db.SaveChangesAsync();
+
+        var sut = new NotificationService(db);
+
+        var forbidden = await sut.MarkAsReadAsync(1, userId: 2);
+        Assert.False(forbidden.Succeeded);
+        Assert.Equal(ServiceErrorType.Forbidden, forbidden.ErrorType);
+
+        var markOne = await sut.MarkAsReadAsync(1, userId: 1);
+        Assert.True(markOne.Succeeded);
+        Assert.Equal(1, markOne.Data!.UnreadCount);
+
+        var markAll = await sut.MarkAllAsReadAsync(userId: 1);
+        Assert.True(markAll.Succeeded);
+        Assert.Equal(0, markAll.Data!.UnreadCount);
+    }
+}

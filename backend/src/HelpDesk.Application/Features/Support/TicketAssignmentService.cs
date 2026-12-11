@@ -309,6 +309,29 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
             IsRestricted = false,
             CreatedAtUtc = nowUtc
         });
+
+        dbContext.Notifications.Add(new Notification
+        {
+            RecipientUserId = chosen.User.Id,
+            Ticket = ticket,
+            EventType = NotificationEventType.TicketAssigned,
+            Title = $"{ticket.TicketNumber} assigned to you",
+            Message = $"Ticket \"{ticket.Title}\" ({ticket.Priority} priority) has been assigned to you.",
+            CreatedAtUtc = nowUtc
+        });
+
+        if (ticket.CreatedByUserId != chosen.User.Id)
+        {
+            dbContext.Notifications.Add(new Notification
+            {
+                RecipientUserId = ticket.CreatedByUserId,
+                Ticket = ticket,
+                EventType = NotificationEventType.TicketAssigned,
+                Title = $"{ticket.TicketNumber} assigned to {chosen.User.FullName}",
+                Message = $"Your ticket \"{ticket.Title}\" is now assigned to {chosen.User.FullName}.",
+                CreatedAtUtc = nowUtc
+            });
+        }
     }
 
     private void QueueTicket(Ticket ticket, string reason, DateTime nowUtc)
@@ -347,6 +370,16 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
             NewValue = "Queued",
             Notes = reason,
             IsRestricted = false,
+            CreatedAtUtc = nowUtc
+        });
+
+        dbContext.Notifications.Add(new Notification
+        {
+            RecipientUserId = ticket.CreatedByUserId,
+            Ticket = ticket,
+            EventType = NotificationEventType.TicketQueued,
+            Title = $"{ticket.TicketNumber} waiting in assignment queue",
+            Message = $"Support capacity is full right now. Your ticket \"{ticket.Title}\" has been queued by priority.",
             CreatedAtUtc = nowUtc
         });
     }
