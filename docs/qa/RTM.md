@@ -1,8 +1,8 @@
 # Requirements Traceability Matrix (RTM)
 
-> **Project:** IT Help Desk Ticketing System  
-> **Status:** Updated with **Sprint 1 (M1: Phases 0–2)** verification results and **Sprint 2 (Phases 3–7)** traceability coverage.  
-> **Verification Baseline (2026-12-08):** `HelpDesk.UnitTests` (**37/37 passed**), Angular Vitest suite (**21/21 passed** across **8 spec files**).
+> **Project:** IT Help Desk Ticketing System
+> **Status:** Covers **Sprint 1 (Phases 0–2)**, **Sprint 2 (Phases 3–7)**, and the latest **Phase 11–13 integration, notification, admin, and performance QA evidence**.
+> **Verification Baseline (2026-12-12):** `HelpDesk.UnitTests` (**48/48 passed**), Angular Vitest suite (**31/31 passed** across **13 spec files**). The k6 spike p99 threshold remains a performance follow-up.
 
 ---
 
@@ -36,3 +36,25 @@
 | **REQ-S2-006** | Phase 7 – Assignment Eligibility | Support availability toggle, active workload calculation, system/member capacity settings (`MaxActiveTickets`, `DefaultSupportCapacity`, `AutoAssignmentEnabled`), and eligible-member evaluation | `SupportController` (`GET /api/support`, `/eligible`, `/me`, `PATCH /me/availability`, `PUT /members/{userId}`, `PUT /settings`), `SupportEligibilityService`, `SupportCapacityComponent` | `SupportEligibilityServiceTests` (3/3 passed): overview/candidate evaluation, availability toggle, disabling `AutoAssignmentEnabled` clears eligible candidates; `support.service.spec.ts` (3/3 passed) | **PASS** |
 
 > **Out-of-Sprint Note:** Phase 8 (`Priority Queue & Auto Assignment`) is also present in the repository (`GET /api/support/queue`, `POST /api/support/queue/process`, and `TicketAssignmentServiceTests` — 3/3 passed), providing extra regression assurance alongside Sprint 2 deliverables.
+
+---
+
+## 3. Phase 11–13 and Supplemental Performance QA Traceability
+
+| Req ID | Phase | Requirement / Story | Implementation Mapping | Verification Evidence (Tests / Checks) | Status |
+|---|---|---|---|---|---|
+| **REQ-S11-001** | Phase 11 – Admin Dashboard | Admin views aggregate ticket/user/department/capacity data and reads/updates system configuration with validation | `AdminController`, `AdminService`, `AdminDashboardComponent`, `AdminSettingsComponent`, Angular `AdminService` | `AdminServiceTests` (2/2); `admin.service.spec.ts` (2/2); live Admin dashboard/settings/user-list GET endpoints returned HTTP 200 | **PASS** |
+| **REQ-S12-001** | Phase 12 – Notifications | Ticket lifecycle events create role-appropriate notifications; users can list and mark their own notifications read | `NotificationsController`, `NotificationService`, ticket lifecycle notification hooks, notification indicator/list | `NotificationServiceTests` (2/2: lifecycle events/internal-note privacy and read ownership); `notification.service.spec.ts` (2/2); live authenticated notification-list GET returned HTTP 200 | **PASS** |
+| **REQ-S13-001** | Phase 13 – Integration & QA | Integrated API routing, authentication/role access, request validation, and responsive Employee workflows are checked across backend and frontend | API controllers/services; Angular Dashboard, Tickets, New Ticket, Notifications, and shared layout | Live API checks: health, login/profile, ticket/notification reads, Admin/Support/Reporting Head GET routes, anonymous 401, Employee/Admin 403, invalid ticket 400. Browser: four Employee routes at 320/390/768/1280 px; responsive fix tracked as `DEF-FE-10`. Current automated suites: 48 backend + 31 frontend tests passed. See `PHASE_13_INTEGRATION_QA_REPORT.md`. | **PASS with follow-ups** |
+| **QA-PERF-001** | Performance QA (supplemental) | Assess authenticated ticket-list latency and error rate under load, stress, spike, and soak VU profiles | `tests/performance/k6/helpdesk.js`; `PERFORMANCE_TESTING_K6.md` runbook | k6 results: load, stress, and soak met HTTP/p95/p99 thresholds; spike p99 was 1.27 s against <1.00 s. All four had 0% HTTP failures and 100% checks. Soak maximum was 10.03 s. Detailed evidence: `PERFORMANCE_TEST_REPORT.md`. | **FOLLOW-UP: investigate tail latency** |
+
+### Performance thresholds and results
+
+| Metric | Target | Load | Stress | Spike | Soak |
+|---|---:|---:|---:|---:|---:|
+| Ticket-list HTTP failure rate | `< 1%` | 0% Pass | 0% Pass | 0% Pass | 0% Pass |
+| Ticket-list p95 | `< 500 ms` | 131.75 ms Pass | 298.05 ms Pass | 146.55 ms Pass | 260.24 ms Pass |
+| Ticket-list p99 | `< 1,000 ms` | 608.75 ms Pass | 553.41 ms Pass | **1.27 s Fail** | 800.55 ms Pass |
+| Functional checks | 100% passed | Pass | Pass | Pass | Pass |
+
+**Performance assessment:** The spike's p99 and the soak's 10.03-second maximum are observed long-tail latency symptoms. No specific API or SQL Server root cause was confirmed because resource/query telemetry and exact run dataset metadata were not captured. The overall performance objective remains open pending investigation; do not interpret this as production capacity certification.

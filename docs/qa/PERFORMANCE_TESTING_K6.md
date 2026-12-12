@@ -9,6 +9,8 @@
 | Default local API | `http://localhost:5158` |
 | Owner / execution date | Record for each run |
 
+For the formal analysis of the completed k6 scenarios, threshold outcomes, latency findings, and evidence limitations, see the [HelpDesk API Performance Test Report](./PERFORMANCE_TEST_REPORT.md). This document remains the repeatable execution runbook.
+
 ## 1. Purpose and scope
 
 This procedure provides repeatable load, stress, spike, and soak tests for the HelpDesk ticket-list API. k6 logs in once during setup and reuses the JWT for virtual-user requests. Each iteration reads the first page of tickets and waits one second. The test does not create, update, or delete tickets.

@@ -1,6 +1,6 @@
 # Defect Triage Log (By Team)
 
-> **Scope:** Tracks build, UI, workflow, integration, and test-coverage defects identified across **Sprint 1 (Phases 0–2)** through **Phase 10 (Reporting Head)**, triaged by owning team.  
+> **Scope:** Tracks build, UI, workflow, integration, and test-coverage defects identified across **Sprint 1 (Phases 0–2)** through **Phase 13 (Integration & QA)**, triaged by owning team.
 > **Severity Scale:** `Critical` (blocker/crash) · `High` (core flow broken) · `Medium` (non-blocking/partial workaround) · `Low` (minor/coverage gap).
 
 ---
@@ -10,9 +10,9 @@
 | Team | Total Logged | Closed | Open | Critical | High | Medium | Low |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | **Backend Team** | 12 | 12 | 0 | 0 | 5 | 6 | 1 |
-| **Frontend Team** | 9 | 9 | 0 | 0 | 3 | 5 | 1 |
+| **Frontend Team** | 10 | 10 | 0 | 0 | 3 | 6 | 1 |
 | **QA & Test Automation Team** | 2 | 1 | 1 | 0 | 0 | 1 | 1 |
-| **Total** | **23** | **22** | **1** | **0** | **8** | **12** | **3** |
+| **Total** | **24** | **23** | **1** | **0** | **8** | **13** | **3** |
 
 ---
 
@@ -48,6 +48,7 @@
 | **DEF-FE-07** | Phase 10 | Medium | P2 | **Closed** | `OverviewComponent` (`features/overview/`) | **Ticket summary cards always displayed zero.** The Open Requests, In Progress, Resolved, and Reopened values were hardcoded and never loaded from ticket data. | Connected each card to the existing status-filtered ticket API totals, with loading, error, and retry states; verified in the Overview component test and frontend suite (`29/29`). |
 | **DEF-FE-08** | Phase 10 | Medium | P2 | **Closed** | `ReportingHeadDashboardComponent` (`features/team/reporting-head-dashboard/`) | **Admin could not review an all-team view and was shown a misleading Team Directory shortcut.** The department selector exposed only individual departments, and the dashboard defaulted to one department. | Added an Admin-only **All Teams** selection that aggregates dashboards for active departments, and hid the Team Directory shortcut for Admin. |
 | **DEF-FE-09** | Phase 7 | Medium | P2 | **Closed** | `SupportCapacityComponent` (`features/support/`) | **Manual “Process Queue Now” control duplicated automatic queue processing.** Admins had a manual action despite queue processing being triggered when an eligible member becomes available, auto-assignment is enabled, and active work is released. | Removed the manual control. Verified the backend invokes `ProcessWaitingQueueAsync` after eligible availability/member configuration changes, enabling auto-assignment settings, and ticket resolution/closure; queue processing does not depend on the removed button. |
+| **DEF-FE-10** | Phase 13 | Medium | P2 | **Closed** | `MainLayoutComponent`, `NotificationsComponent` | **Mobile pages could scroll horizontally.** The shared top bar's title, alerts, department, and role chips exceeded narrow viewport width; notification action controls could also widen list rows. | Added a compact top bar at <=480px and stacked/wrapped notification content at <=600px. Verified no horizontal document overflow on Dashboard, Tickets, New Ticket, and Notifications at 320px, 390px, 768px, and 1280px in browser QA. |
 
 ---
 
