@@ -77,9 +77,29 @@ public sealed class NotificationServiceTests
         Assert.True(created.Succeeded);
         var ticketId = created.Data!.Id;
 
-        // Head receives TicketCreated; Support receives TicketAssigned; Employee receives TicketAssigned
+        var updateRequest = new UpdateTicketRequest
+        {
+            Title = "Printer jam",
+            Description = "Office printer jams on duplex pages.",
+            Category = TicketCategory.Software,
+            Priority = TicketPriority.High
+        };
+        var updated = await ticketService.UpdateTicketAsync(ticketId, updateRequest, sup);
+        Assert.True(updated.Succeeded);
+
+        var unchanged = await ticketService.UpdateTicketAsync(ticketId, updateRequest, sup);
+        Assert.True(unchanged.Succeeded);
+
+        // Head receives TicketCreated, Support receives assignment, and the creator receives the update.
         var supNotifs = await notifService.GetMyNotificationsAsync(2);
         Assert.Contains(supNotifs.Data!.Items, n => n.EventType == nameof(NotificationEventType.TicketAssigned));
+        Assert.DoesNotContain(supNotifs.Data!.Items, n => n.EventType == nameof(NotificationEventType.TicketUpdated));
+
+        var empNotifs = await notifService.GetMyNotificationsAsync(1);
+        var updateNotification = Assert.Single(
+            empNotifs.Data!.Items, n => n.EventType == nameof(NotificationEventType.TicketUpdated));
+        Assert.Contains("category", updateNotification.Message);
+        Assert.DoesNotContain(empNotifs.Data.Items, n => n.EventType == nameof(NotificationEventType.StatusChanged));
 
         var headNotifs = await notifService.GetMyNotificationsAsync(3);
         Assert.Contains(headNotifs.Data!.Items, n => n.EventType == nameof(NotificationEventType.TicketCreated));

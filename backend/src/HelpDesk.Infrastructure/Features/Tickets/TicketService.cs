@@ -245,12 +245,16 @@ public sealed class TicketService(
             return ServiceResult<TicketDetailDto>.Fail("You cannot edit this ticket in its current state.", ServiceErrorType.Forbidden);
 
         var now = DateTime.UtcNow;
+        var hasChanges = false;
+        var updatedFields = new List<string>();
 
         if (ticket!.Priority != request.Priority)
         {
             AddAudit(ticket, actor!, AuditActionType.PriorityChanged, "Priority",
                 ticket.Priority.ToString(), request.Priority.ToString(), "Priority updated.", now);
             ticket.Priority = request.Priority;
+            hasChanges = true;
+            updatedFields.Add("priority");
         }
 
         if (ticket.Category != request.Category)
@@ -258,6 +262,8 @@ public sealed class TicketService(
             AddAudit(ticket, actor!, AuditActionType.CategoryChanged, "Category",
                 ticket.Category.ToString(), request.Category.ToString(), "Category updated.", now);
             ticket.Category = request.Category;
+            hasChanges = true;
+            updatedFields.Add("category");
         }
 
         if (ticket.Title != title || ticket.Description != description)
@@ -266,10 +272,23 @@ public sealed class TicketService(
                 ticket.Title, title, "Ticket details updated.", now);
             ticket.Title = title;
             ticket.Description = description;
+            hasChanges = true;
+            updatedFields.Add("ticket details");
         }
 
-        ticket.UpdatedAtUtc = now;
-        await dbContext.SaveChangesAsync(cancellationToken);
+        if (hasChanges)
+        {
+            ticket.UpdatedAtUtc = now;
+            AddNotifications(
+                ticket,
+                [ticket.CreatedByUserId, ticket.AssignedToUserId],
+                actor!.Id,
+                NotificationEventType.TicketUpdated,
+                $"{ticket.TicketNumber} updated",
+                $"Ticket {ticket.TicketNumber} was updated by {actor.FullName}. Updated fields: {string.Join(", ", updatedFields)}.",
+                now);
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
 
         return await ReloadDetailResultAsync(ticket.Id, actor!, "Ticket updated successfully.", cancellationToken);
     }

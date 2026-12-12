@@ -13,5 +13,6 @@ public enum NotificationEventType
     TicketReopened = 6,
     TicketClosed = 7,
     TicketReviewed = 8,
-    CommentAdded = 9
+    CommentAdded = 9,
+    TicketUpdated = 10
 }
