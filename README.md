@@ -121,7 +121,20 @@ dotnet test
 cd frontend
 npx ng build --configuration development
 npx ng test --watch=false
+
 ```
+
+### Playwright API authorization tests
+
+Start the Development API and SQL Server first, then run from the repository root:
+
+```powershell
+cd tests\api
+npm install
+npm run test:authz
+```
+
+The latest local Playwright authorization run passed all 25 tests. See [the API test guide](tests/api/README.md) and [authorization matrix](docs/qa/AUTHORIZATION_MATRIX.md) for prerequisites and coverage.
 
 ## GitHub Actions
 
@@ -152,3 +165,5 @@ When running `HelpDesk.Api` in the `Development` environment, `DatabaseSeeder` i
 - [Phase 13 Integration & QA Report](docs/qa/PHASE_13_INTEGRATION_QA_REPORT.md)
 - [HelpDesk API Performance Test Report](docs/qa/PERFORMANCE_TEST_REPORT.md)
 - [API Performance Testing with k6](docs/qa/PERFORMANCE_TESTING_K6.md)
+- [Authorization Matrix & Security Test Cases](docs/qa/AUTHORIZATION_MATRIX.md)
+- [Playwright API Tests](tests/api/README.md)

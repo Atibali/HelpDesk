@@ -30,6 +30,9 @@ frontend/.angular/
 frontend/dist/
 frontend/coverage/
 frontend/.env*
+tests/api/node_modules/
+tests/api/test-results/
+tests/api/playwright-report/
 
 # OS
 .DS_Store
