@@ -35,7 +35,14 @@ export const routes: Routes = [
       { path: 'dashboard', component: OverviewComponent },
       { path: 'overview', redirectTo: 'dashboard', pathMatch: 'full' },
       { path: 'tickets', component: TicketListComponent },
-      { path: 'tickets/new', component: CreateTicketComponent },
+      {
+        path: 'tickets/new',
+        component: CreateTicketComponent,
+        canActivate: [roleGuard],
+        data: {
+          roles: ['Employee']
+        }
+      },
       { path: 'tickets/:id', component: TicketDetailComponent },
       { path: 'notifications', component: NotificationsComponent },
       {

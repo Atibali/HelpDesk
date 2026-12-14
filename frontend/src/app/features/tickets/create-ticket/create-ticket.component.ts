@@ -15,6 +15,7 @@ import {
   MAX_FILES_PER_TICKET,
   validateAttachmentSelection
 } from '../../../shared/utils/attachment.utils';
+import { trimmedMinLength } from '../../../shared/utils/trimmed-min-length.validator';
 
 @Component({
   selector: 'app-create-ticket',
@@ -56,11 +57,11 @@ export class CreateTicketComponent {
   protected readonly ticketForm = this.fb.nonNullable.group({
     title: [
       '',
-      [Validators.required, Validators.minLength(3), Validators.maxLength(200)]
+      [Validators.required, trimmedMinLength(3), Validators.maxLength(200)]
     ],
     description: [
       '',
-      [Validators.required, Validators.minLength(10), Validators.maxLength(4000)]
+      [Validators.required, trimmedMinLength(10), Validators.maxLength(4000)]
     ],
     category: ['' as TicketCategory | '', Validators.required],
     priority: ['Medium' as TicketPriority, Validators.required]

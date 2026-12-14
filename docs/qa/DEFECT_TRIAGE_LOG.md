@@ -1,6 +1,6 @@
 # Defect Triage Log (By Team)
 
-> **Scope:** Tracks build, UI, workflow, integration, and test-coverage defects identified across **Sprint 1 (Phases 0–2)** through **Phase 13 (Integration & QA)**, triaged by owning team.
+> **Scope:** Tracks build, UI, workflow, integration, and test-coverage defects identified across **Sprint 1 (Phases 0–2)** through **Phase 14 (Regression & Fixes)**, triaged by owning team.
 > **Severity Scale:** `Critical` (blocker/crash) · `High` (core flow broken) · `Medium` (non-blocking/partial workaround) · `Low` (minor/coverage gap).
 
 ---
@@ -10,9 +10,9 @@
 | Team | Total Logged | Closed | Open | Critical | High | Medium | Low |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | **Backend Team** | 12 | 12 | 0 | 0 | 5 | 6 | 1 |
-| **Frontend Team** | 10 | 10 | 0 | 0 | 3 | 6 | 1 |
+| **Frontend Team** | 12 | 12 | 0 | 0 | 3 | 7 | 2 |
 | **QA & Test Automation Team** | 2 | 1 | 1 | 0 | 0 | 1 | 1 |
-| **Total** | **24** | **23** | **1** | **0** | **8** | **13** | **3** |
+| **Total** | **26** | **25** | **1** | **0** | **8** | **14** | **4** |
 
 ---
 
@@ -49,6 +49,8 @@
 | **DEF-FE-08** | Phase 10 | Medium | P2 | **Closed** | `ReportingHeadDashboardComponent` (`features/team/reporting-head-dashboard/`) | **Admin could not review an all-team view and was shown a misleading Team Directory shortcut.** The department selector exposed only individual departments, and the dashboard defaulted to one department. | Added an Admin-only **All Teams** selection that aggregates dashboards for active departments, and hid the Team Directory shortcut for Admin. |
 | **DEF-FE-09** | Phase 7 | Medium | P2 | **Closed** | `SupportCapacityComponent` (`features/support/`) | **Manual “Process Queue Now” control duplicated automatic queue processing.** Admins had a manual action despite queue processing being triggered when an eligible member becomes available, auto-assignment is enabled, and active work is released. | Removed the manual control. Verified the backend invokes `ProcessWaitingQueueAsync` after eligible availability/member configuration changes, enabling auto-assignment settings, and ticket resolution/closure; queue processing does not depend on the removed button. |
 | **DEF-FE-10** | Phase 13 | Medium | P2 | **Closed** | `MainLayoutComponent`, `NotificationsComponent` | **Mobile pages could scroll horizontally.** The shared top bar's title, alerts, department, and role chips exceeded narrow viewport width; notification action controls could also widen list rows. | Added a compact top bar at <=480px and stacked/wrapped notification content at <=600px. Verified no horizontal document overflow on Dashboard, Tickets, New Ticket, and Notifications at 320px, 390px, 768px, and 1280px in browser QA. |
+| **DEF-FE-11** | Phase 14 | Low | P3 | **Closed** | `app.routes.ts` / New Ticket route | **Non-employees could navigate directly to the New Ticket form.** The navigation link was employee-only, but the route itself required only authentication, despite ticket creation being Employee-only in the backend. | Added the Employee `roleGuard` to `/tickets/new`; added a route-configuration regression test. Backend authorization remains the enforcement boundary. |
+| **DEF-FE-12** | Phase 14 | Medium | P2 | **Closed** | `CreateTicketComponent`, `TicketDetailComponent` | **Whitespace-padded short titles/descriptions passed client-side min-length checks but failed API validation.** The API trims values before applying minimum lengths, while the forms checked raw lengths. | Added a shared trim-aware minimum-length validator to ticket create/edit forms. Regression tests cover whitespace-only, padded-short, and valid padded inputs. |
 
 ---
 
@@ -57,4 +59,4 @@
 | Defect ID | Phase | Severity | Priority | Status | Component / Area | Summary & Impact | Resolution / Recommended Action |
 |---|---|---|---|---|---|---|---|
 | **DEF-QA-01** | Phase 3 | Medium | P2 | **Closed** | `TicketService.CreateTicketAsync` (`HelpDesk.Application` / `HelpDesk.Infrastructure`) | **No isolated unit test for ticket creation / ID sequence generation.** `CreateTicketAsync` previously called `sqlDbContext.Database.SqlQueryRaw<int>("SELECT NEXT VALUE FOR dbo.TicketNumberSeq")` directly, failing under the EF InMemory provider in `HelpDesk.UnitTests`. | Extracted `ITicketNumberGenerator` (`SqlTicketNumberGenerator` registered in `DependencyInjection.cs`), refactored `TicketService` to depend on `ITicketNumberGenerator`, and added `TicketCreationServiceTests` (`3/3` passing covering ticket number generation, validation, inactive department checks, and auto-assignment). Full `HelpDesk.UnitTests` passes **`37/37`**. |
-| **DEF-QA-02** | Phases 1–10 | Low | P3 | **Open** | Angular Component Specs (`frontend/src/app/features/**`) | **Most interactive UI components lack automated Vitest DOM/component specs.** Current automated tests (`29/29` across `12` spec files) now include `OverviewComponent` and `ReportingHeadDashboardComponent` alongside `App`, `AuthService`, `authGuard`, `authInterceptor`, `UserManagementService`, `TicketService`, `SupportService`, and `attachment.utils`; other interactive screens (`LoginComponent`, `UserManagementComponent`, `CreateTicketComponent`, `TicketListComponent`, `TicketDetailComponent`, `SupportCapacityComponent`, `SupportDashboardComponent`) still rely on manual UI QA. | Add component unit tests (form validation, loading/error states, role button visibility) and automated E2E regression tests (e.g., Playwright) during hardening phase. |
+| **DEF-QA-02** | Phases 1–14 | Low | P3 | **Open** | Angular Component Specs (`frontend/src/app/features/**`) | **Most interactive UI components lack automated Vitest DOM/component specs.** The suite now has 34 tests across 15 spec files, including route configuration and trim-aware validation regressions, but screens such as Login, User Management, Create Ticket submission, Ticket List, Ticket Detail actions, Support Capacity, and Support Dashboard still lack component-level workflow coverage. | Add component tests for loading/error states and role/action visibility, plus automated browser E2E regression coverage during hardening. |

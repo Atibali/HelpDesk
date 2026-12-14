@@ -11,6 +11,7 @@ import {
 } from '../../../core/models/ticket.model';
 import { TicketService } from '../../../core/services/ticket.service';
 import { TicketAttachmentsComponent } from '../../../shared/components/ticket-attachments/ticket-attachments.component';
+import { trimmedMinLength } from '../../../shared/utils/trimmed-min-length.validator';
 
 type ActionPanel = 'none' | 'edit' | 'resolve' | 'reopen' | 'close' | 'review';
 
@@ -47,8 +48,8 @@ export class TicketDetailComponent implements OnInit {
   protected isInternalNote = false;
 
   protected readonly editForm = this.fb.nonNullable.group({
-    title: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(200)]],
-    description: ['', [Validators.required, Validators.minLength(10), Validators.maxLength(4000)]],
+    title: ['', [Validators.required, trimmedMinLength(3), Validators.maxLength(200)]],
+    description: ['', [Validators.required, trimmedMinLength(10), Validators.maxLength(4000)]],
     category: ['Hardware' as TicketCategory, Validators.required],
     priority: ['Medium' as TicketPriority, Validators.required]
   });
