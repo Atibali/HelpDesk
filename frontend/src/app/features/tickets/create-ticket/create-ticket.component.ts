@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import {
@@ -24,9 +24,10 @@ import { trimmedMinLength } from '../../../shared/utils/trimmed-min-length.valid
   templateUrl: './create-ticket.component.html',
   styleUrl: './create-ticket.component.scss'
 })
-export class CreateTicketComponent {
+export class CreateTicketComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly ticketService = inject(TicketService);
+  private readonly draftStorageKey = 'helpdesk.ticket-create-draft';
 
   protected readonly isSubmitting = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
@@ -66,6 +67,16 @@ export class CreateTicketComponent {
     category: ['' as TicketCategory | '', Validators.required],
     priority: ['Medium' as TicketPriority, Validators.required]
   });
+
+  ngOnInit(): void {
+    this.restoreDraft();
+    this.ticketForm.valueChanges.subscribe(() => {
+      if (this.createdTicket()) {
+        return;
+      }
+      this.saveDraft();
+    });
+  }
 
   protected get titleControl() {
     return this.ticketForm.controls.title;
@@ -169,11 +180,7 @@ export class CreateTicketComponent {
         });
       },
       error: (error: HttpErrorResponse) => {
-        this.errorMessage.set(
-          error.error?.message ??
-            error.error?.title ??
-            'Unable to create ticket. Please try again.'
-        );
+        this.errorMessage.set(this.getSubmissionError(error));
         this.isSubmitting.set(false);
       }
     });
@@ -184,10 +191,15 @@ export class CreateTicketComponent {
     this.attachmentWarning.set(null);
   }
 
+  protected clearDraft(): void {
+    sessionStorage.removeItem(this.draftStorageKey);
+  }
+
   private finishTicketCreation(
     ticket: CreateTicketResponse
   ): void {
     this.createdTicket.set(ticket);
+    this.clearDraft();
     this.selectedFiles.set([]);
     this.fileSelectionError.set(null);
 
@@ -207,5 +219,58 @@ export class CreateTicketComponent {
       this.selectedFiles.update((current) => [...current, ...accepted]);
     }
     this.fileSelectionError.set(errors.length > 0 ? errors.join(' ') : null);
+  }
+
+  private saveDraft(): void {
+    const raw = this.ticketForm.getRawValue();
+    sessionStorage.setItem(
+      this.draftStorageKey,
+      JSON.stringify({
+        title: raw.title,
+        description: raw.description,
+        category: raw.category,
+        priority: raw.priority
+      })
+    );
+  }
+
+  private restoreDraft(): void {
+    const stored = sessionStorage.getItem(this.draftStorageKey);
+    if (!stored) {
+      return;
+    }
+
+    try {
+      const draft = JSON.parse(stored) as {
+        title?: string;
+        description?: string;
+        category?: TicketCategory | '';
+        priority?: TicketPriority;
+      };
+      this.ticketForm.patchValue({
+        title: typeof draft.title === 'string' ? draft.title : '',
+        description: typeof draft.description === 'string' ? draft.description : '',
+        category: draft.category ?? '',
+        priority: draft.priority ?? 'Medium'
+      });
+    } catch {
+      sessionStorage.removeItem(this.draftStorageKey);
+    }
+  }
+
+  private getSubmissionError(error: HttpErrorResponse): string {
+    if (
+      error.status === 0 ||
+      error.statusText === 'Unknown Error' ||
+      error.message?.includes('Failed to fetch')
+    ) {
+      return 'Connection interrupted. Your entered values are preserved on this page. Check your connection and retry.';
+    }
+
+    return (
+      error.error?.message ??
+      error.error?.title ??
+      'Unable to create ticket. Please try again.'
+    );
   }
 }

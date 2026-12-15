@@ -10,9 +10,9 @@
 | Team | Total Logged | Closed | Open | Critical | High | Medium | Low |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | **Backend Team** | 12 | 12 | 0 | 0 | 5 | 6 | 1 |
-| **Frontend Team** | 12 | 12 | 0 | 0 | 3 | 7 | 2 |
+| **Frontend Team** | 13 | 13 | 0 | 0 | 3 | 8 | 2 |
 | **QA & Test Automation Team** | 2 | 1 | 1 | 0 | 0 | 1 | 1 |
-| **Total** | **26** | **25** | **1** | **0** | **8** | **14** | **4** |
+| **Total** | **27** | **26** | **1** | **0** | **8** | **15** | **4** |
 
 ---
 
@@ -51,6 +51,7 @@
 | **DEF-FE-10** | Phase 13 | Medium | P2 | **Closed** | `MainLayoutComponent`, `NotificationsComponent` | **Mobile pages could scroll horizontally.** The shared top bar's title, alerts, department, and role chips exceeded narrow viewport width; notification action controls could also widen list rows. | Added a compact top bar at <=480px and stacked/wrapped notification content at <=600px. Verified no horizontal document overflow on Dashboard, Tickets, New Ticket, and Notifications at 320px, 390px, 768px, and 1280px in browser QA. |
 | **DEF-FE-11** | Phase 14 | Low | P3 | **Closed** | `app.routes.ts` / New Ticket route | **Non-employees could navigate directly to the New Ticket form.** The navigation link was employee-only, but the route itself required only authentication, despite ticket creation being Employee-only in the backend. | Added the Employee `roleGuard` to `/tickets/new`; added a route-configuration regression test. Backend authorization remains the enforcement boundary. |
 | **DEF-FE-12** | Phase 14 | Medium | P2 | **Closed** | `CreateTicketComponent`, `TicketDetailComponent` | **Whitespace-padded short titles/descriptions passed client-side min-length checks but failed API validation.** The API trims values before applying minimum lengths, while the forms checked raw lengths. | Added a shared trim-aware minimum-length validator to ticket create/edit forms. Regression tests cover whitespace-only, padded-short, and valid padded inputs. |
+| **DEF-FE-13** | Daily Exploratory 2026-12-15 | Medium | P2 | **Closed** | `CreateTicketComponent` (`create-ticket.component.*`) | **Draft fields were lost on refresh and network interruptions displayed the raw `Failed to fetch` browser message.** The form had no refresh-safe draft storage and did not translate status `0` network failures into product copy. | Added session-storage draft restore/autosave/clear behavior for title, description, category, and priority. Added user-friendly network-interruption copy that preserves entered values and allows retry. Added component regression coverage for draft restore/autosave and interrupted submissions. |
 
 ---
 

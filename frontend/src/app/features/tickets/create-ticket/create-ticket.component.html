@@ -70,6 +70,7 @@
     <div class="form-heading">
       <h2>Ticket Details</h2>
       <p>Fields marked with * are required.</p>
+      <p class="draft-hint">Draft fields are preserved when this tab is refreshed.</p>
     </div>
 
     <form
@@ -294,7 +295,7 @@
 
       <!-- Submit -->
       <div class="form-actions">
-        <a class="cancel-button" routerLink="/dashboard">
+        <a class="cancel-button" routerLink="/dashboard" (click)="clearDraft()">
           Cancel
         </a>
 
