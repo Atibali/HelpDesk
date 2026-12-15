@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { SupportAssignedTicket, SupportDashboard } from '../../../core/models/support.model';
@@ -29,6 +29,9 @@ export class SupportDashboardComponent implements OnInit {
   protected readonly dashboard = signal<SupportDashboard | null>(null);
   protected readonly statusFilter = signal<StatusFilter>('Active');
   protected readonly searchQuery = signal('');
+  protected page = 1;
+  protected pageSize = 10;
+  private dashboardRequestId = 0;
 
   protected readonly resolvingTicket = signal<SupportAssignedTicket | null>(null);
   protected resolutionNotes = '';
@@ -43,52 +46,74 @@ export class SupportDashboardComponent implements OnInit {
     { label: 'All Assigned', value: 'All' }
   ];
 
-  protected readonly filteredTickets = computed(() => {
-    const items = this.dashboard()?.assignedTickets ?? [];
-    const filter = this.statusFilter();
-    const term = this.searchQuery().trim().toLowerCase();
-
-    return items.filter((t) => {
-      if (filter === 'Active') {
-        if (t.status !== 'Assigned' && t.status !== 'InProgress' && t.status !== 'Reopened') {
-          return false;
-        }
-      } else if (filter !== 'All' && t.status !== filter) {
-        return false;
-      }
-
-      if (!term) {
-        return true;
-      }
-
-      return (
-        t.ticketNumber.toLowerCase().includes(term) ||
-        t.title.toLowerCase().includes(term) ||
-        t.departmentName.toLowerCase().includes(term) ||
-        t.createdByName.toLowerCase().includes(term) ||
-        t.category.toLowerCase().includes(term)
-      );
-    });
-  });
-
   ngOnInit(): void {
     this.loadDashboard();
   }
 
   protected loadDashboard(): void {
+    const requestId = ++this.dashboardRequestId;
     this.loading.set(true);
     this.errorMessage.set(null);
 
-    this.supportService.getMyDashboard().subscribe({
+    const filter = this.statusFilter();
+    const status = filter !== 'Active' && filter !== 'All' ? filter : undefined;
+    this.supportService.getMyDashboard(
+      this.page,
+      this.pageSize,
+      status,
+      filter === 'Active',
+      this.searchQuery()
+    ).subscribe({
       next: (res) => {
+        if (requestId !== this.dashboardRequestId) {
+          return;
+        }
+        if (!res.data) {
+          this.loading.set(false);
+          this.errorMessage.set('The support dashboard response did not include data.');
+          return;
+        }
         this.dashboard.set(res.data);
+        this.page = res.data.assignedTickets.page;
         this.loading.set(false);
       },
       error: (err: unknown) => {
+        if (requestId !== this.dashboardRequestId) {
+          return;
+        }
         this.loading.set(false);
         this.errorMessage.set(this.extractError(err, 'Unable to load support dashboard.'));
       }
     });
+  }
+
+  protected onStatusFilterChange(filter: StatusFilter): void {
+    this.statusFilter.set(filter);
+    this.page = 1;
+    this.loadDashboard();
+  }
+
+  protected onSearchChange(search: string): void {
+    this.searchQuery.set(search);
+    this.page = 1;
+    this.loadDashboard();
+  }
+
+  protected goToPage(page: number): void {
+    this.page = page;
+    this.loadDashboard();
+  }
+
+  protected onPageSizeChange(): void {
+    this.page = 1;
+    this.loadDashboard();
+  }
+
+  protected clearFilters(): void {
+    this.searchQuery.set('');
+    this.statusFilter.set('All');
+    this.page = 1;
+    this.loadDashboard();
   }
 
   protected toggleAvailability(): void {

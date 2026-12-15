@@ -102,9 +102,17 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
     }
 
     public async Task<ServiceResult<AssignmentQueueOverviewDto>> GetQueueOverviewAsync(
+        int queuedPage = 1,
+        int queuedPageSize = 10,
+        int recentLogsPage = 1,
+        int recentLogsPageSize = 10,
         CancellationToken cancellationToken = default)
     {
         var (_, autoAssignEnabled) = await LoadSettingsAsync(cancellationToken);
+        queuedPage = queuedPage < 1 ? 1 : queuedPage;
+        queuedPageSize = queuedPageSize is >= 1 and <= 100 ? queuedPageSize : 10;
+        recentLogsPage = recentLogsPage < 1 ? 1 : recentLogsPage;
+        recentLogsPageSize = recentLogsPageSize is >= 1 and <= 100 ? recentLogsPageSize : 10;
 
         var queuedRows = await dbContext.Tickets
             .AsNoTracking()
@@ -143,12 +151,22 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
                 QueuedAtUtc: t.QueuedAtUtc,
                 CreatedAtUtc: t.CreatedAtUtc))
             .ToList();
+        var queuedTotalCount = queuedTickets.Count;
+        var pagedQueuedTickets = queuedTickets
+            .Skip((queuedPage - 1) * queuedPageSize)
+            .Take(queuedPageSize)
+            .ToList();
+
+        var recentLogsTotalCount = await dbContext.TicketAssignmentLogs
+            .AsNoTracking()
+            .CountAsync(cancellationToken);
 
         var recentLogs = await dbContext.TicketAssignmentLogs
             .AsNoTracking()
             .OrderByDescending(l => l.CreatedAtUtc)
             .ThenByDescending(l => l.Id)
-            .Take(15)
+            .Skip((recentLogsPage - 1) * recentLogsPageSize)
+            .Take(recentLogsPageSize)
             .Select(l => new AssignmentLogItemDto(
                 l.Id,
                 l.TicketId,
@@ -168,8 +186,14 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
             HighQueuedCount: queuedRows.Count(x => x.PriorityValue == TicketPriority.High),
             MediumQueuedCount: queuedRows.Count(x => x.PriorityValue == TicketPriority.Medium),
             LowQueuedCount: queuedRows.Count(x => x.PriorityValue == TicketPriority.Low),
-            QueuedTickets: queuedTickets,
-            RecentAssignmentLogs: recentLogs);
+            QueuedTickets: pagedQueuedTickets,
+            RecentAssignmentLogs: recentLogs,
+            QueuedPage: queuedPage,
+            QueuedPageSize: queuedPageSize,
+            QueuedTotalCount: queuedTotalCount,
+            RecentLogsPage: recentLogsPage,
+            RecentLogsPageSize: recentLogsPageSize,
+            RecentLogsTotalCount: recentLogsTotalCount);
 
         return ServiceResult<AssignmentQueueOverviewDto>.Ok(overview);
     }

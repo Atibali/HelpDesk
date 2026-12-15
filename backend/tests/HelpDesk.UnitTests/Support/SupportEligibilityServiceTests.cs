@@ -141,22 +141,45 @@ public sealed class SupportEligibilityServiceTests
         Assert.Equal(1, dashboard.Workload.ResolvedCount);
         Assert.Equal(100, dashboard.Workload.UtilizationPercent);
 
-        Assert.Equal(3, dashboard.AssignedTickets.Count);
-        var assigned = dashboard.AssignedTickets.Single(t => t.Id == 1);
+        Assert.Equal(3, dashboard.AssignedTickets.TotalCount);
+        Assert.Equal(3, dashboard.AssignedTickets.Items.Count);
+        var assigned = dashboard.AssignedTickets.Items.Single(t => t.Id == 1);
         Assert.True(assigned.CanStartWork);
         Assert.True(assigned.CanResolve);
         Assert.False(assigned.CanClose);
 
-        var inProgress = dashboard.AssignedTickets.Single(t => t.Id == 2);
+        var inProgress = dashboard.AssignedTickets.Items.Single(t => t.Id == 2);
         Assert.False(inProgress.CanStartWork);
         Assert.True(inProgress.CanResolve);
         Assert.False(inProgress.CanClose);
 
-        var resolved = dashboard.AssignedTickets.Single(t => t.Id == 3);
+        var resolved = dashboard.AssignedTickets.Items.Single(t => t.Id == 3);
         Assert.False(resolved.CanStartWork);
         Assert.False(resolved.CanResolve);
         Assert.False(resolved.CanClose);
-        Assert.Equal("TKT-3", dashboard.AssignedTickets.Last().TicketNumber);
+        Assert.Equal("TKT-3", dashboard.AssignedTickets.Items.Last().TicketNumber);
+    }
+
+    [Fact]
+    public async Task GetMyDashboardAsync_PaginatesAndFiltersAssignedTicketsWithoutChangingWorkloadTotals()
+    {
+        await using var db = CreateDb();
+        var sut = new SupportEligibilityService(db);
+
+        var result = await sut.GetMyDashboardAsync(
+            10,
+            page: 1,
+            pageSize: 1,
+            status: TicketStatus.Assigned,
+            search: "a1");
+
+        Assert.True(result.Succeeded);
+        var dashboard = result.Data!;
+        Assert.Equal(1, dashboard.AssignedTickets.TotalCount);
+        Assert.Equal(1, dashboard.AssignedTickets.TotalPages);
+        Assert.Equal("TKT-1", Assert.Single(dashboard.AssignedTickets.Items).TicketNumber);
+        Assert.Equal(2, dashboard.Workload.ActiveCount);
+        Assert.Equal(1, dashboard.Workload.AssignedCount);
     }
 
     [Fact]

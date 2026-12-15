@@ -115,7 +115,7 @@
               type="button"
               class="tab-btn"
               [class.active]="statusFilter() === tab.value"
-              (click)="statusFilter.set(tab.value)"
+              (click)="onStatusFilterChange(tab.value)"
             >
               {{ tab.label }}
             </button>
@@ -127,18 +127,18 @@
           class="search-box"
           placeholder="Search #, title, requester, department..."
           [ngModel]="searchQuery()"
-          (ngModelChange)="searchQuery.set($event)"
+          (ngModelChange)="onSearchChange($event)"
         />
       </div>
 
-      @if (filteredTickets().length === 0) {
+      @if (data.assignedTickets.items.length === 0) {
         <div class="empty-state">
           <p>No assigned tickets match the current filter.</p>
           @if (statusFilter() !== 'All' || searchQuery()) {
             <button
               type="button"
               class="btn-secondary"
-              (click)="statusFilter.set('All'); searchQuery.set('')"
+              (click)="clearFilters()"
             >
               Show All Assigned Tickets
             </button>
@@ -159,7 +159,7 @@
               </tr>
             </thead>
             <tbody>
-              @for (ticket of filteredTickets(); track ticket.id) {
+              @for (ticket of data.assignedTickets.items; track ticket.id) {
                 <tr>
                   <td>
                     <a class="ticket-link" [routerLink]="['/tickets', ticket.id]">
@@ -223,6 +223,24 @@
             </tbody>
           </table>
         </div>
+        <footer class="pagination-bar">
+          <div class="range-text">
+            Showing {{ (data.assignedTickets.page - 1) * data.assignedTickets.pageSize + 1 }}–{{ data.assignedTickets.page * data.assignedTickets.pageSize > data.assignedTickets.totalCount ? data.assignedTickets.totalCount : data.assignedTickets.page * data.assignedTickets.pageSize }} of {{ data.assignedTickets.totalCount }} ticket(s)
+          </div>
+          <div class="page-controls">
+            <label class="page-size">
+              <span>Per page</span>
+              <select [(ngModel)]="pageSize" (change)="onPageSizeChange()" aria-label="Assigned tickets per page">
+                <option [ngValue]="10">10</option>
+                <option [ngValue]="20">20</option>
+                <option [ngValue]="50">50</option>
+              </select>
+            </label>
+            <button type="button" class="btn-secondary" [disabled]="!data.assignedTickets.hasPreviousPage || loading()" (click)="goToPage(data.assignedTickets.page - 1)">Previous</button>
+            <span class="page-indicator">Page {{ data.assignedTickets.page }} of {{ data.assignedTickets.totalPages || 1 }}</span>
+            <button type="button" class="btn-secondary" [disabled]="!data.assignedTickets.hasNextPage || loading()" (click)="goToPage(data.assignedTickets.page + 1)">Next</button>
+          </div>
+        </footer>
       }
     </section>
 

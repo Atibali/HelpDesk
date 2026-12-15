@@ -47,9 +47,22 @@ public sealed class SupportController(
     [HttpGet("dashboard")]
     [Authorize(Roles = nameof(UserRole.SupportTeam))]
     [ProducesResponseType(typeof(ApiResponse<SupportDashboardDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetMyDashboard(CancellationToken cancellationToken)
+    public async Task<IActionResult> GetMyDashboard(
+        [FromQuery] int page,
+        [FromQuery] int pageSize,
+        [FromQuery] TicketStatus? status,
+        [FromQuery] bool activeOnly,
+        [FromQuery] string? search,
+        CancellationToken cancellationToken)
     {
-        var result = await supportService.GetMyDashboardAsync(this.GetCurrentUser().UserId, cancellationToken);
+        var result = await supportService.GetMyDashboardAsync(
+            this.GetCurrentUser().UserId,
+            page,
+            pageSize,
+            status,
+            activeOnly,
+            search,
+            cancellationToken);
         return this.ToActionResult(result);
     }
 
@@ -107,9 +120,19 @@ public sealed class SupportController(
     [HttpGet("queue")]
     [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
     [ProducesResponseType(typeof(ApiResponse<AssignmentQueueOverviewDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetQueue(CancellationToken cancellationToken)
+    public async Task<IActionResult> GetQueue(
+        [FromQuery] int queuedPage,
+        [FromQuery] int queuedPageSize,
+        [FromQuery] int recentLogsPage,
+        [FromQuery] int recentLogsPageSize,
+        CancellationToken cancellationToken)
     {
-        var result = await assignmentService.GetQueueOverviewAsync(cancellationToken);
+        var result = await assignmentService.GetQueueOverviewAsync(
+            queuedPage,
+            queuedPageSize,
+            recentLogsPage,
+            recentLogsPageSize,
+            cancellationToken);
         return this.ToActionResult(result);
     }
 

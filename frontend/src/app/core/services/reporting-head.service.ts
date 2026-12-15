@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../models/api-response.model';
-import { ReportingHeadDashboard, ReportingHeadTicket } from '../models/reporting-head.model';
+import { PagedReportingHeadTickets, ReportingHeadDashboard } from '../models/reporting-head.model';
 
 @Injectable({ providedIn: 'root' })
 export class ReportingHeadService {
@@ -23,7 +23,9 @@ export class ReportingHeadService {
     status?: string;
     search?: string;
     departmentId?: number;
-  } = {}): Observable<ApiResponse<ReportingHeadTicket[]>> {
+    page?: number;
+    pageSize?: number;
+  } = {}): Observable<ApiResponse<PagedReportingHeadTickets>> {
     let params = new HttpParams();
     if (filters.reviewStatus) params = params.set('reviewStatus', filters.reviewStatus);
     if (filters.status) params = params.set('status', filters.status);
@@ -31,6 +33,8 @@ export class ReportingHeadService {
     if (filters.departmentId !== undefined && filters.departmentId !== null) {
       params = params.set('departmentId', filters.departmentId);
     }
-    return this.http.get<ApiResponse<ReportingHeadTicket[]>>(`${this.baseUrl}/tickets`, { params });
+    if (filters.page) params = params.set('page', filters.page);
+    if (filters.pageSize) params = params.set('pageSize', filters.pageSize);
+    return this.http.get<ApiResponse<PagedReportingHeadTickets>>(`${this.baseUrl}/tickets`, { params });
   }
 }

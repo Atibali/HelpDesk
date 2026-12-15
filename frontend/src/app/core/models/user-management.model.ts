@@ -36,6 +36,18 @@ export interface UserFilter {
   roleId?: number | null;
   departmentId?: number | null;
   isActive?: boolean | null;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface PagedUsers {
+  items: UserListItem[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  hasPreviousPage: boolean;
+  hasNextPage: boolean;
 }
 
 export interface CreateUserRequest {

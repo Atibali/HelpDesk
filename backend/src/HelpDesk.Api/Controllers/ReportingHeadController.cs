@@ -25,13 +25,15 @@ public sealed class ReportingHeadController(IReportingHeadService reportingHeadS
     }
 
     [HttpGet("tickets")]
-    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<ReportingHeadTicketDto>>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<PagedResult<ReportingHeadTicketDto>>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetTickets(
         [FromQuery] ReviewStatus? reviewStatus,
         [FromQuery] TicketStatus? status,
         [FromQuery] string? search,
         [FromQuery] int? departmentId,
+        [FromQuery] int page,
+        [FromQuery] int pageSize,
         CancellationToken cancellationToken)
     {
         var result = await reportingHeadService.GetDepartmentTicketsAsync(
@@ -40,6 +42,8 @@ public sealed class ReportingHeadController(IReportingHeadService reportingHeadS
             status,
             search,
             departmentId,
+            page,
+            pageSize,
             cancellationToken);
 
         return this.ToActionResult(result);

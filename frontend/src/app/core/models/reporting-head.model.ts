@@ -53,3 +53,13 @@ export interface ReportingHeadDashboard {
   teamMembers: ReportingHeadTeamMember[];
   tickets: ReportingHeadTicket[];
 }
+
+export interface PagedReportingHeadTickets {
+  items: ReportingHeadTicket[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  hasPreviousPage: boolean;
+  hasNextPage: boolean;
+}

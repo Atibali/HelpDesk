@@ -33,7 +33,11 @@ describe('UserManagementService', () => {
     );
 
     expect(req.request.method).toBe('GET');
-    req.flush({ success: true, message: 'ok', data: [] });
+    req.flush({
+      success: true,
+      message: 'ok',
+      data: { items: [], totalCount: 0, page: 1, pageSize: 10, totalPages: 0, hasPreviousPage: false, hasNextPage: false }
+    });
   });
 
   it('should call PATCH status endpoint when toggling user active status', () => {

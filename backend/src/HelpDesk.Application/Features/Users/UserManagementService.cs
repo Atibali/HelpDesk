@@ -23,14 +23,14 @@ public sealed class UserManagementService(
         return ServiceResult<IReadOnlyList<RoleDto>>.Ok(roles);
     }
 
-    public async Task<ServiceResult<IReadOnlyList<UserListItemDto>>> GetUsersAsync(
+    public async Task<ServiceResult<PagedResult<UserListItemDto>>> GetUsersAsync(
         UserFilterQuery filter,
         CurrentUserContext actor,
         CancellationToken cancellationToken = default)
     {
         if (!actor.IsAdmin && !actor.IsReportingHead)
         {
-            return ServiceResult<IReadOnlyList<UserListItemDto>>.Fail(
+            return ServiceResult<PagedResult<UserListItemDto>>.Fail(
                 "You do not have permission to view users.",
                 ServiceErrorType.Forbidden);
         }
@@ -47,7 +47,8 @@ public sealed class UserManagementService(
         {
             if (!actor.DepartmentId.HasValue)
             {
-                return ServiceResult<IReadOnlyList<UserListItemDto>>.Ok([]);
+                return ServiceResult<PagedResult<UserListItemDto>>.Ok(
+                    new PagedResult<UserListItemDto>([], 0, NormalizePage(filter.Page), NormalizePageSize(filter.PageSize)));
             }
 
             query = query.Where(u => u.DepartmentId == actor.DepartmentId.Value);
@@ -76,12 +77,18 @@ public sealed class UserManagementService(
                 u.EmployeeCode.ToLower().Contains(term));
         }
 
+        var page = NormalizePage(filter.Page);
+        var pageSize = NormalizePageSize(filter.PageSize);
+        var totalCount = await query.CountAsync(cancellationToken);
         var users = await query
             .OrderBy(u => u.FullName)
             .Select(UserProjection)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .ToListAsync(cancellationToken);
 
-        return ServiceResult<IReadOnlyList<UserListItemDto>>.Ok(users);
+        return ServiceResult<PagedResult<UserListItemDto>>.Ok(
+            new PagedResult<UserListItemDto>(users, totalCount, page, pageSize));
     }
 
     public async Task<ServiceResult<UserListItemDto>> GetUserByIdAsync(
@@ -350,6 +357,10 @@ public sealed class UserManagementService(
             .Select(UserProjection)
             .FirstOrDefaultAsync(cancellationToken);
     }
+
+    private static int NormalizePage(int page) => page < 1 ? 1 : page;
+
+    private static int NormalizePageSize(int pageSize) => pageSize is >= 1 and <= 100 ? pageSize : 10;
 
     private static readonly Expression<Func<User, UserListItemDto>> UserProjection = u => new UserListItemDto(
         u.Id,

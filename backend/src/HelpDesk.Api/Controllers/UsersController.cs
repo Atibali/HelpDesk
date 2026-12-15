@@ -14,7 +14,7 @@ namespace HelpDesk.Api.Controllers;
 public sealed class UsersController(IUserManagementService userService) : ControllerBase
 {
     [HttpGet]
-    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<UserListItemDto>>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<PagedResult<UserListItemDto>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAll(
         [FromQuery] UserFilterQuery filter,
         CancellationToken cancellationToken)

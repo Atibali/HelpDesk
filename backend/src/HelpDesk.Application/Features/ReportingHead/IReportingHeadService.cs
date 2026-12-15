@@ -10,11 +10,13 @@ public interface IReportingHeadService
         int? departmentId = null,
         CancellationToken cancellationToken = default);
 
-    Task<ServiceResult<IReadOnlyList<ReportingHeadTicketDto>>> GetDepartmentTicketsAsync(
+    Task<ServiceResult<PagedResult<ReportingHeadTicketDto>>> GetDepartmentTicketsAsync(
         CurrentUserContext currentUser,
         ReviewStatus? reviewStatus = null,
         TicketStatus? status = null,
         string? search = null,
         int? departmentId = null,
+        int page = 1,
+        int pageSize = 10,
         CancellationToken cancellationToken = default);
 }

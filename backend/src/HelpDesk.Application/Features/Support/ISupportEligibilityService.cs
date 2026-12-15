@@ -7,7 +7,14 @@ public interface ISupportEligibilityService
 {
     Task<ServiceResult<SupportOverviewDto>> GetOverviewAsync(CancellationToken cancellationToken = default);
     Task<ServiceResult<SupportMemberStatusDto>> GetMyStatusAsync(int userId, CancellationToken cancellationToken = default);
-    Task<ServiceResult<SupportDashboardDto>> GetMyDashboardAsync(int userId, CancellationToken cancellationToken = default);
+    Task<ServiceResult<SupportDashboardDto>> GetMyDashboardAsync(
+        int userId,
+        int page = 1,
+        int pageSize = 10,
+        TicketStatus? status = null,
+        bool activeOnly = false,
+        string? search = null,
+        CancellationToken cancellationToken = default);
     Task<ServiceResult<IReadOnlyList<SupportAssignedTicketDto>>> GetMyAssignedTicketsAsync(int userId, CancellationToken cancellationToken = default);
     Task<ServiceResult<SupportMemberStatusDto>> UpdateMyAvailabilityAsync(int userId, bool isAvailable, CancellationToken cancellationToken = default);
     Task<ServiceResult<SupportMemberStatusDto>> UpdateMemberConfigAsync(int userId, UpdateSupportMemberConfigRequest request, CancellationToken cancellationToken = default);

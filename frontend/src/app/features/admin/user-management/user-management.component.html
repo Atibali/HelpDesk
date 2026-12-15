@@ -21,7 +21,7 @@
       [class.active]="activeTab() === 'users'"
       (click)="activeTab.set('users')"
     >
-      Users ({{ users().length }})
+      Users ({{ pagedUsers()?.totalCount ?? users().length }})
     </button>
     <button
       type="button"
@@ -48,30 +48,30 @@
           class="filter-input"
           placeholder="Search name, email, or employee code..."
           [(ngModel)]="searchTerm"
-          (keyup.enter)="applyFilters()"
+          (keyup.enter)="page = 1; applyFilters()"
         />
 
-        <select [(ngModel)]="selectedRoleId" (change)="applyFilters()">
+        <select [(ngModel)]="selectedRoleId" (change)="page = 1; applyFilters()">
           <option [ngValue]="null">All Roles</option>
           @for (role of roles(); track role.id) {
             <option [ngValue]="role.id">{{ role.name }}</option>
           }
         </select>
 
-        <select [(ngModel)]="selectedDepartmentId" (change)="applyFilters()">
+        <select [(ngModel)]="selectedDepartmentId" (change)="page = 1; applyFilters()">
           <option [ngValue]="null">All Departments</option>
           @for (dept of departments(); track dept.id) {
             <option [ngValue]="dept.id">{{ dept.name }}</option>
           }
         </select>
 
-        <select [(ngModel)]="selectedStatus" (change)="applyFilters()">
+        <select [(ngModel)]="selectedStatus" (change)="page = 1; applyFilters()">
           <option [ngValue]="null">All Statuses</option>
           <option [ngValue]="true">Active</option>
           <option [ngValue]="false">Inactive</option>
         </select>
 
-        <button type="button" class="btn-secondary" (click)="applyFilters()">Search</button>
+        <button type="button" class="btn-secondary" (click)="page = 1; applyFilters()">Search</button>
         <button type="button" class="btn-ghost" (click)="clearFilters()">Reset</button>
       </div>
 
@@ -136,6 +136,25 @@
             </tbody>
           </table>
         </div>
+
+        @if (pagedUsers(); as pageData) {
+          <footer class="pagination-bar">
+            <div>Showing {{ (pageData.page - 1) * pageData.pageSize + 1 }}–{{ pageData.page * pageData.pageSize > pageData.totalCount ? pageData.totalCount : pageData.page * pageData.pageSize }} of {{ pageData.totalCount }} user(s)</div>
+            <div class="page-controls">
+              <label>
+                <span>Per page</span>
+                <select [(ngModel)]="pageSize" (change)="onPageSizeChange()">
+                  <option [ngValue]="10">10</option>
+                  <option [ngValue]="20">20</option>
+                  <option [ngValue]="50">50</option>
+                </select>
+              </label>
+              <button type="button" class="btn-secondary" [disabled]="!pageData.hasPreviousPage" (click)="goToPage(pageData.page - 1)">Previous</button>
+              <span>Page {{ pageData.page }} of {{ pageData.totalPages || 1 }}</span>
+              <button type="button" class="btn-secondary" [disabled]="!pageData.hasNextPage" (click)="goToPage(pageData.page + 1)">Next</button>
+            </div>
+          </footer>
+        }
       }
     </section>
   } @else {

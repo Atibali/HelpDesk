@@ -101,6 +101,7 @@
 
 table {
   width: 100%;
+  min-width: 980px;
   border-collapse: collapse;
   font-size: 0.88rem;
 
@@ -120,6 +121,7 @@ table {
     border-bottom: 1px solid #f1f5f9;
     color: #334155;
     vertical-align: middle;
+    overflow-wrap: anywhere;
   }
 
   tbody tr:hover {
@@ -145,10 +147,15 @@ table {
 }
 
 .ticket-title {
-  display: inline-block;
+  display: -webkit-box;
+  max-width: 360px;
   font-weight: 600;
   color: #0f172a;
   text-decoration: none;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 
   &:hover {
     color: #4f46e5;

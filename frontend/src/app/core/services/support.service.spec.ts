@@ -55,7 +55,14 @@ describe('SupportService', () => {
 
   it('should fetch and process the assignment queue', () => {
     service.getQueueOverview().subscribe();
-    const getReq = httpMock.expectOne(`${environment.apiBaseUrl}/support/queue`);
+    const getReq = httpMock.expectOne(
+      (request) =>
+        request.url === `${environment.apiBaseUrl}/support/queue` &&
+        request.params.get('queuedPage') === '1' &&
+        request.params.get('queuedPageSize') === '10' &&
+        request.params.get('recentLogsPage') === '1' &&
+        request.params.get('recentLogsPageSize') === '10'
+    );
     expect(getReq.request.method).toBe('GET');
     getReq.flush({ success: true, message: 'ok', data: null });
 
@@ -66,8 +73,15 @@ describe('SupportService', () => {
   });
 
   it('should fetch support dashboard and assigned tickets', () => {
-    service.getMyDashboard().subscribe();
-    const dashReq = httpMock.expectOne(`${environment.apiBaseUrl}/support/dashboard`);
+    service.getMyDashboard(2, 20, 'Resolved', false, 'printer').subscribe();
+    const dashReq = httpMock.expectOne(
+      (request) =>
+        request.url === `${environment.apiBaseUrl}/support/dashboard` &&
+        request.params.get('page') === '2' &&
+        request.params.get('pageSize') === '20' &&
+        request.params.get('status') === 'Resolved' &&
+        request.params.get('search') === 'printer'
+    );
     expect(dashReq.request.method).toBe('GET');
     dashReq.flush({ success: true, message: 'ok', data: null });
 

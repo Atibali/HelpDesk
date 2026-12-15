@@ -8,6 +8,7 @@ public interface INotificationService
         int userId,
         bool unreadOnly = false,
         int take = 30,
+        int page = 1,
         CancellationToken cancellationToken = default);
 
     Task<ServiceResult<NotificationSummaryDto>> MarkAsReadAsync(

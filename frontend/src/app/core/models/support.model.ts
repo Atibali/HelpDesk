@@ -66,6 +66,12 @@ export interface AssignmentQueueOverview {
   lowQueuedCount: number;
   queuedTickets: QueuedTicket[];
   recentAssignmentLogs: AssignmentLogItem[];
+  queuedPage: number;
+  queuedPageSize: number;
+  queuedTotalCount: number;
+  recentLogsPage: number;
+  recentLogsPageSize: number;
+  recentLogsTotalCount: number;
 }
 
 export interface QueueProcessResult {
@@ -110,5 +116,13 @@ export interface SupportAssignedTicket {
 export interface SupportDashboard {
   profile: SupportMemberStatus;
   workload: SupportWorkloadStats;
-  assignedTickets: SupportAssignedTicket[];
+  assignedTickets: {
+    items: SupportAssignedTicket[];
+    totalCount: number;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+    hasPreviousPage: boolean;
+    hasNextPage: boolean;
+  };
 }

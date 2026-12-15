@@ -80,7 +80,7 @@ public sealed partial class AdminService(
         }).ToList();
 
         var supportOverview = await supportService.GetOverviewAsync(cancellationToken);
-        var queueOverview = await assignmentService.GetQueueOverviewAsync(cancellationToken);
+        var queueOverview = await assignmentService.GetQueueOverviewAsync(cancellationToken: cancellationToken);
         var config = await ReadConfigAsync(cancellationToken);
 
         return ServiceResult<AdminDashboardDto>.Ok(new AdminDashboardDto(

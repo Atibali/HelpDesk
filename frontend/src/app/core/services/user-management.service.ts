@@ -7,6 +7,7 @@ import {
   CreateDepartmentRequest,
   CreateUserRequest,
   DepartmentItem,
+  PagedUsers,
   RoleOption,
   UpdateDepartmentRequest,
   UpdateUserRequest,
@@ -23,7 +24,7 @@ export class UserManagementService {
     return this.http.get<ApiResponse<RoleOption[]>>(`${this.baseUrl}/roles`);
   }
 
-  getUsers(filter: UserFilter = {}): Observable<ApiResponse<UserListItem[]>> {
+  getUsers(filter: UserFilter = {}): Observable<ApiResponse<PagedUsers>> {
     let params = new HttpParams();
 
     if (filter.search?.trim()) {
@@ -38,8 +39,10 @@ export class UserManagementService {
     if (filter.isActive !== undefined && filter.isActive !== null) {
       params = params.set('isActive', filter.isActive);
     }
+    if (filter.page) params = params.set('page', filter.page);
+    if (filter.pageSize) params = params.set('pageSize', filter.pageSize);
 
-    return this.http.get<ApiResponse<UserListItem[]>>(`${this.baseUrl}/users`, { params });
+    return this.http.get<ApiResponse<PagedUsers>>(`${this.baseUrl}/users`, { params });
   }
 
   createUser(request: CreateUserRequest): Observable<ApiResponse<UserListItem>> {

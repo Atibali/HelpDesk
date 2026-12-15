@@ -15,5 +15,9 @@ public interface ITicketAssignmentService
         CancellationToken cancellationToken = default);
 
     Task<ServiceResult<AssignmentQueueOverviewDto>> GetQueueOverviewAsync(
+        int queuedPage = 1,
+        int queuedPageSize = 10,
+        int recentLogsPage = 1,
+        int recentLogsPageSize = 10,
         CancellationToken cancellationToken = default);
 }

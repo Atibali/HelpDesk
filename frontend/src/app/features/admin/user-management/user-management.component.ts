@@ -5,6 +5,7 @@ import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angu
 import { forkJoin } from 'rxjs';
 import {
   DepartmentItem,
+  PagedUsers,
   RoleOption,
   UserListItem
 } from '../../../core/models/user-management.model';
@@ -33,6 +34,9 @@ export class UserManagementComponent implements OnInit {
   protected readonly bannerSuccess = signal<string | null>(null);
 
   protected readonly users = signal<UserListItem[]>([]);
+  protected readonly pagedUsers = signal<PagedUsers | null>(null);
+  protected page = 1;
+  protected pageSize = 10;
   protected readonly roles = signal<RoleOption[]>([]);
   protected readonly departments = signal<DepartmentItem[]>([]);
   protected readonly currentUserId = computed(() => this.authService.currentUser()?.id ?? 0);
@@ -104,7 +108,8 @@ export class UserManagementComponent implements OnInit {
       next: ({ roles, departments, users }) => {
         this.roles.set(roles.data ?? []);
         this.departments.set(departments.data ?? []);
-        this.users.set(users.data ?? []);
+        this.users.set(users.data?.items ?? []);
+        this.pagedUsers.set(users.data);
         this.loading.set(false);
       },
       error: (err: unknown) => {
@@ -123,11 +128,14 @@ export class UserManagementComponent implements OnInit {
         search: this.searchTerm,
         roleId: this.selectedRoleId,
         departmentId: this.selectedDepartmentId,
-        isActive: this.selectedStatus
+        isActive: this.selectedStatus,
+        page: this.page,
+        pageSize: this.pageSize
       })
       .subscribe({
         next: (res) => {
-          this.users.set(res.data ?? []);
+          this.users.set(res.data?.items ?? []);
+          this.pagedUsers.set(res.data);
           this.loading.set(false);
         },
         error: (err: unknown) => {
@@ -137,11 +145,23 @@ export class UserManagementComponent implements OnInit {
       });
   }
 
+  protected goToPage(page: number): void {
+    if (page < 1) return;
+    this.page = page;
+    this.applyFilters();
+  }
+
+  protected onPageSizeChange(): void {
+    this.page = 1;
+    this.applyFilters();
+  }
+
   protected clearFilters(): void {
     this.searchTerm = '';
     this.selectedRoleId = null;
     this.selectedDepartmentId = null;
     this.selectedStatus = null;
+    this.page = 1;
     this.applyFilters();
   }
 

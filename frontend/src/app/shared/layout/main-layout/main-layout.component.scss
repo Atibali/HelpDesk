@@ -323,12 +323,20 @@
   font-size: 0.82rem;
   font-weight: 600;
   color: #0f172a;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .notif-row-msg {
   font-size: 0.78rem;
   color: #475569;
   margin-top: 0.15rem;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 
 .notif-row-time {
@@ -356,6 +364,13 @@
   gap: 0.4rem;
   flex-wrap: wrap;
   cursor: pointer;
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  strong,
+  span {
+    max-width: 100%;
+  }
 }
 
 .alert-close {

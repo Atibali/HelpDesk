@@ -6,7 +6,7 @@ namespace HelpDesk.Application.Common.Interfaces;
 public interface IUserManagementService
 {
     Task<ServiceResult<IReadOnlyList<RoleDto>>> GetRolesAsync(CancellationToken cancellationToken = default);
-    Task<ServiceResult<IReadOnlyList<UserListItemDto>>> GetUsersAsync(UserFilterQuery filter, CurrentUserContext actor, CancellationToken cancellationToken = default);
+    Task<ServiceResult<PagedResult<UserListItemDto>>> GetUsersAsync(UserFilterQuery filter, CurrentUserContext actor, CancellationToken cancellationToken = default);
     Task<ServiceResult<UserListItemDto>> GetUserByIdAsync(int id, CurrentUserContext actor, CancellationToken cancellationToken = default);
     Task<ServiceResult<UserListItemDto>> CreateUserAsync(CreateUserRequest request, CancellationToken cancellationToken = default);
     Task<ServiceResult<UserListItemDto>> UpdateUserAsync(int id, UpdateUserRequest request, CurrentUserContext actor, CancellationToken cancellationToken = default);

@@ -55,6 +55,11 @@ public sealed class SupportEligibilityService(
 
     public async Task<ServiceResult<SupportDashboardDto>> GetMyDashboardAsync(
         int userId,
+        int page = 1,
+        int pageSize = 10,
+        TicketStatus? status = null,
+        bool activeOnly = false,
+        string? search = null,
         CancellationToken cancellationToken = default)
     {
         var profileResult = await GetMyStatusAsync(userId, cancellationToken);
@@ -62,28 +67,115 @@ public sealed class SupportEligibilityService(
             return ServiceResult<SupportDashboardDto>.Fail(profileResult.Message, profileResult.ErrorType);
 
         var profile = profileResult.Data!;
-        var assignedTickets = await LoadAssignedTicketsAsync(userId, cancellationToken);
+        page = page > 0 ? page : 1;
+        pageSize = pageSize is >= 1 and <= 100 ? pageSize : 10;
 
-        var activeTickets = assignedTickets
-            .Where(t => t.Status is nameof(TicketStatus.Assigned) or nameof(TicketStatus.InProgress) or nameof(TicketStatus.Reopened))
-            .ToList();
+        var assignedQuery = dbContext.Tickets
+            .AsNoTracking()
+            .Where(t => t.AssignedToUserId == userId);
+        var statusCounts = await assignedQuery
+            .GroupBy(t => t.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+        var activeCount = statusCounts
+            .Where(g => ActiveWorkloadStatuses.Contains(g.Status))
+            .Sum(g => g.Count);
+        var criticalActiveCount = await assignedQuery
+            .Where(t => ActiveWorkloadStatuses.Contains(t.Status) && t.Priority == TicketPriority.Critical)
+            .CountAsync(cancellationToken);
+        var highActiveCount = await assignedQuery
+            .Where(t => ActiveWorkloadStatuses.Contains(t.Status) && t.Priority == TicketPriority.High)
+            .CountAsync(cancellationToken);
 
         var utilization = profile.MaxActiveTickets > 0
-            ? Math.Round((double)activeTickets.Count / profile.MaxActiveTickets * 100, 1)
+            ? Math.Round((double)activeCount / profile.MaxActiveTickets * 100, 1)
             : 0;
 
         var workload = new SupportWorkloadStatsDto(
-            ActiveCount: activeTickets.Count,
-            AssignedCount: assignedTickets.Count(t => t.Status == nameof(TicketStatus.Assigned)),
-            InProgressCount: assignedTickets.Count(t => t.Status == nameof(TicketStatus.InProgress)),
-            ReopenedCount: assignedTickets.Count(t => t.Status == nameof(TicketStatus.Reopened)),
-            ResolvedCount: assignedTickets.Count(t => t.Status == nameof(TicketStatus.Resolved)),
-            ClosedCount: assignedTickets.Count(t => t.Status == nameof(TicketStatus.Closed)),
-            CriticalActiveCount: activeTickets.Count(t => t.Priority == nameof(TicketPriority.Critical)),
-            HighActiveCount: activeTickets.Count(t => t.Priority == nameof(TicketPriority.High)),
+            ActiveCount: activeCount,
+            AssignedCount: CountStatus(TicketStatus.Assigned),
+            InProgressCount: CountStatus(TicketStatus.InProgress),
+            ReopenedCount: CountStatus(TicketStatus.Reopened),
+            ResolvedCount: CountStatus(TicketStatus.Resolved),
+            ClosedCount: CountStatus(TicketStatus.Closed),
+            CriticalActiveCount: criticalActiveCount,
+            HighActiveCount: highActiveCount,
             UtilizationPercent: Math.Min(100, utilization));
 
-        return ServiceResult<SupportDashboardDto>.Ok(new SupportDashboardDto(profile, workload, assignedTickets));
+        var term = search?.Trim().ToLowerInvariant();
+        var ticketsQuery = assignedQuery;
+        if (activeOnly)
+        {
+            ticketsQuery = ticketsQuery.Where(t => ActiveWorkloadStatuses.Contains(t.Status));
+        }
+        else if (status.HasValue)
+        {
+            ticketsQuery = ticketsQuery.Where(t => t.Status == status.Value);
+        }
+
+        if (!string.IsNullOrEmpty(term))
+        {
+            ticketsQuery = ticketsQuery.Where(t =>
+                t.TicketNumber.ToLower().Contains(term) ||
+                t.Title.ToLower().Contains(term) ||
+                t.Department.Name.ToLower().Contains(term) ||
+                t.CreatedByUser.FullName.ToLower().Contains(term) ||
+                t.Category.ToString().ToLower().Contains(term));
+        }
+
+        var totalCount = await ticketsQuery.CountAsync(cancellationToken);
+        var totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)pageSize);
+        page = totalPages == 0 ? 1 : Math.Min(page, totalPages);
+        var ticketRows = await ticketsQuery
+            .OrderBy(t => ActiveWorkloadStatuses.Contains(t.Status) ? 0 : 1)
+            .ThenByDescending(t => t.Priority)
+            .ThenByDescending(t => t.UpdatedAtUtc ?? t.CreatedAtUtc)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(t => new
+            {
+                t.Id,
+                t.TicketNumber,
+                t.Title,
+                t.Category,
+                t.Priority,
+                t.Status,
+                t.ReviewStatus,
+                DepartmentName = t.Department.Name,
+                CreatedByName = t.CreatedByUser.FullName,
+                t.CreatedAtUtc,
+                t.UpdatedAtUtc,
+                t.AssignedAtUtc,
+                AttachmentCount = t.Attachments.Count,
+                CommentCount = t.Comments.Count
+            })
+            .ToListAsync(cancellationToken);
+
+        var tickets = ticketRows.Select(t => new SupportAssignedTicketDto(
+            Id: t.Id,
+            TicketNumber: t.TicketNumber,
+            Title: t.Title,
+            Category: t.Category.ToString(),
+            Priority: t.Priority.ToString(),
+            Status: t.Status.ToString(),
+            ReviewStatus: t.ReviewStatus.ToString(),
+            DepartmentName: t.DepartmentName,
+            CreatedByName: t.CreatedByName,
+            CreatedAtUtc: t.CreatedAtUtc,
+            UpdatedAtUtc: t.UpdatedAtUtc,
+            AssignedAtUtc: t.AssignedAtUtc,
+            AttachmentCount: t.AttachmentCount,
+            CommentCount: t.CommentCount,
+            CanStartWork: TicketWorkflowRules.CanTransition(t.Status, TicketStatus.InProgress),
+            CanResolve: TicketWorkflowRules.CanTransition(t.Status, TicketStatus.Resolved),
+            CanClose: false,
+            CanComment: t.Status != TicketStatus.Closed)).ToList();
+        var pagedTickets = new PagedResult<SupportAssignedTicketDto>(tickets, totalCount, page, pageSize);
+
+        return ServiceResult<SupportDashboardDto>.Ok(new SupportDashboardDto(profile, workload, pagedTickets));
+
+        int CountStatus(TicketStatus ticketStatus) =>
+            statusCounts.FirstOrDefault(g => g.Status == ticketStatus)?.Count ?? 0;
     }
 
     public async Task<ServiceResult<IReadOnlyList<SupportAssignedTicketDto>>> GetMyAssignedTicketsAsync(

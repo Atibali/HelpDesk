@@ -144,4 +144,42 @@ public sealed class NotificationServiceTests
         Assert.True(markAll.Succeeded);
         Assert.Equal(0, markAll.Data!.UnreadCount);
     }
+
+    [Fact]
+    public async Task GetMyNotificationsAsync_ReturnsFilteredPagedResultsAndClampsOutOfRangePages()
+    {
+        await using var db = CreateDb();
+        var createdAt = DateTime.UtcNow.AddDays(-1);
+        db.Notifications.AddRange(Enumerable.Range(1, 25).Select(id => new Notification
+        {
+            Id = id,
+            RecipientUserId = 1,
+            EventType = NotificationEventType.StatusChanged,
+            Title = $"Notification {id}",
+            Message = $"Message {id}",
+            IsRead = id % 2 == 0,
+            CreatedAtUtc = createdAt.AddMinutes(id)
+        }));
+        await db.SaveChangesAsync();
+        var sut = new NotificationService(db);
+
+        var page = await sut.GetMyNotificationsAsync(1, take: 10, page: 2);
+
+        Assert.True(page.Succeeded);
+        Assert.Equal(25, page.Data!.TotalCount);
+        Assert.Equal(3, page.Data.TotalPages);
+        Assert.Equal(2, page.Data.Page);
+        Assert.Equal(10, page.Data.Items.Count);
+        Assert.Equal(15, page.Data.Items[0].Id);
+        Assert.True(page.Data.HasPreviousPage);
+        Assert.True(page.Data.HasNextPage);
+
+        var unread = await sut.GetMyNotificationsAsync(1, unreadOnly: true, take: 10);
+        Assert.Equal(13, unread.Data!.TotalCount);
+        Assert.All(unread.Data.Items, item => Assert.False(item.IsRead));
+
+        var pastEnd = await sut.GetMyNotificationsAsync(1, take: 10, page: 99);
+        Assert.Equal(3, pastEnd.Data!.Page);
+        Assert.False(pastEnd.Data.HasNextPage);
+    }
 }

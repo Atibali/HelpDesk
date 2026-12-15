@@ -11,9 +11,10 @@ public sealed class NotificationService(IHelpDeskDbContext dbContext) : INotific
         int userId,
         bool unreadOnly = false,
         int take = 30,
+        int page = 1,
         CancellationToken cancellationToken = default)
     {
-        var summary = await BuildSummaryAsync(userId, unreadOnly, take, cancellationToken);
+        var summary = await BuildSummaryAsync(userId, unreadOnly, take, page, cancellationToken);
         return ServiceResult<NotificationSummaryDto>.Ok(summary);
     }
 
@@ -38,7 +39,7 @@ public sealed class NotificationService(IHelpDeskDbContext dbContext) : INotific
             await dbContext.SaveChangesAsync(cancellationToken);
         }
 
-        var summary = await BuildSummaryAsync(userId, unreadOnly: false, take: 30, cancellationToken);
+        var summary = await BuildSummaryAsync(userId, unreadOnly: false, take: 30, page: 1, cancellationToken);
         return ServiceResult<NotificationSummaryDto>.Ok(summary, "Notification marked as read.");
     }
 
@@ -61,7 +62,7 @@ public sealed class NotificationService(IHelpDeskDbContext dbContext) : INotific
             await dbContext.SaveChangesAsync(cancellationToken);
         }
 
-        var summary = await BuildSummaryAsync(userId, unreadOnly: false, take: 30, cancellationToken);
+        var summary = await BuildSummaryAsync(userId, unreadOnly: false, take: 30, page: 1, cancellationToken);
         return ServiceResult<NotificationSummaryDto>.Ok(summary, "All notifications marked as read.");
     }
 
@@ -69,9 +70,11 @@ public sealed class NotificationService(IHelpDeskDbContext dbContext) : INotific
         int userId,
         bool unreadOnly,
         int take,
+        int page,
         CancellationToken cancellationToken)
     {
         var limit = Math.Clamp(take, 1, 100);
+        page = page > 0 ? page : 1;
 
         var unreadCount = await dbContext.Notifications
             .AsNoTracking()
@@ -84,9 +87,13 @@ public sealed class NotificationService(IHelpDeskDbContext dbContext) : INotific
         if (unreadOnly)
             query = query.Where(n => !n.IsRead);
 
+        var totalCount = await query.CountAsync(cancellationToken);
+        var totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)limit);
+        page = totalPages == 0 ? 1 : Math.Min(page, totalPages);
         var items = await query
             .OrderByDescending(n => n.CreatedAtUtc)
             .ThenByDescending(n => n.Id)
+            .Skip((page - 1) * limit)
             .Take(limit)
             .Select(n => new NotificationDto(
                 n.Id,
@@ -100,6 +107,6 @@ public sealed class NotificationService(IHelpDeskDbContext dbContext) : INotific
                 n.CreatedAtUtc))
             .ToListAsync(cancellationToken);
 
-        return new NotificationSummaryDto(unreadCount, items);
+        return new NotificationSummaryDto(unreadCount, items, totalCount, page, limit);
     }
 }

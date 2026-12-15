@@ -58,6 +58,34 @@ describe('NotificationService', () => {
     expect(service.latestAlert()?.id).toBe(5);
   });
 
+  it('should request a selected notification page and unread filter', () => {
+    service.loadNotificationPage(true, 3, 20).subscribe();
+
+    const req = httpMock.expectOne(
+      (request) =>
+        request.url === `${environment.apiBaseUrl}/notifications` &&
+        request.params.get('unreadOnly') === 'true' &&
+        request.params.get('page') === '3' &&
+        request.params.get('pageSize') === '20'
+    );
+    expect(req.request.method).toBe('GET');
+    req.flush({
+      success: true,
+      message: 'ok',
+      data: {
+        unreadCount: 45,
+        items: [],
+        totalCount: 45,
+        page: 3,
+        pageSize: 20,
+        totalPages: 3,
+        hasPreviousPage: true,
+        hasNextPage: false
+      }
+    });
+    expect(service.unreadCount()).toBe(45);
+  });
+
   it('should mark one notification and all notifications as read', () => {
     service.markAsRead(5).subscribe();
     const readReq = httpMock.expectOne(`${environment.apiBaseUrl}/notifications/5/read`);

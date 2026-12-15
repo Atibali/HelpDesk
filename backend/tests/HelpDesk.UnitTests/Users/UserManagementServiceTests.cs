@@ -115,8 +115,8 @@ public sealed class UserManagementServiceTests
         var listResult = await sut.GetUsersAsync(new UserFilterQuery(), headContext);
 
         Assert.True(listResult.Succeeded);
-        Assert.Single(listResult.Data!);
-        Assert.Equal("eng.member@helpdesk.local", listResult.Data![0].Email);
+        Assert.Single(listResult.Data!.Items);
+        Assert.Equal("eng.member@helpdesk.local", listResult.Data!.Items[0].Email);
 
         var forbiddenGet = await sut.GetUserByIdAsync(itUser.Data!.Id, headContext);
         Assert.False(forbiddenGet.Succeeded);

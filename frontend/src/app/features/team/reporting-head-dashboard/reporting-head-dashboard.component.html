@@ -79,7 +79,7 @@
               type="button"
               class="tab-btn"
               [class.active]="reviewTab() === tab.value"
-              (click)="reviewTab.set(tab.value)"
+              (click)="setReviewTab(tab.value)"
             >
               {{ tab.label }}
             </button>
@@ -91,7 +91,7 @@
           class="search-box"
           placeholder="Search #, title, requester, assignee..."
           [ngModel]="searchQuery()"
-          (ngModelChange)="searchQuery.set($event)"
+          (ngModelChange)="setSearch($event)"
         />
       </div>
 
@@ -123,7 +123,7 @@
               </tr>
             </thead>
             <tbody>
-              @for (ticket of filteredTickets(); track ticket.id) {
+              @for (ticket of pagedTickets(); track ticket.id) {
                 <tr>
                   <td>
                     <a class="ticket-link" [routerLink]="['/tickets', ticket.id]">
@@ -203,6 +203,24 @@
             </tbody>
           </table>
         </div>
+        @if (filteredTickets(); as items) {
+          <footer class="pagination-bar">
+            <div>Showing {{ items.length === 0 ? 0 : (page - 1) * pageSize + 1 }}–{{ page * pageSize > items.length ? items.length : page * pageSize }} of {{ items.length }} ticket(s)</div>
+            <div class="page-controls">
+              <label>
+                <span>Per page</span>
+                <select [(ngModel)]="pageSize" (change)="onReviewPageSizeChange()">
+                  <option [ngValue]="10">10</option>
+                  <option [ngValue]="20">20</option>
+                  <option [ngValue]="50">50</option>
+                </select>
+              </label>
+              <button type="button" class="btn-secondary" [disabled]="page <= 1" (click)="goToReviewPage(page - 1)">Previous</button>
+              <span>Page {{ page }} of {{ reviewPageTotalPages() || 1 }}</span>
+              <button type="button" class="btn-secondary" [disabled]="page >= reviewPageTotalPages()" (click)="goToReviewPage(page + 1)">Next</button>
+            </div>
+          </footer>
+        }
       }
     </section>
 

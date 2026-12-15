@@ -73,20 +73,27 @@ public sealed class ReportingHeadService(IHelpDeskDbContext dbContext) : IReport
             new ReportingHeadDashboardDto(summary, teamMembers, allTickets));
     }
 
-    public async Task<ServiceResult<IReadOnlyList<ReportingHeadTicketDto>>> GetDepartmentTicketsAsync(
+    public async Task<ServiceResult<PagedResult<ReportingHeadTicketDto>>> GetDepartmentTicketsAsync(
         CurrentUserContext currentUser,
         ReviewStatus? reviewStatus = null,
         TicketStatus? status = null,
         string? search = null,
         int? departmentId = null,
+        int page = 1,
+        int pageSize = 10,
         CancellationToken cancellationToken = default)
     {
         var (department, error) = await ResolveTargetDepartmentAsync(currentUser, departmentId, cancellationToken);
         if (error is not null)
-            return ServiceResult<IReadOnlyList<ReportingHeadTicketDto>>.Fail(error.Message, error.ErrorType);
+            return ServiceResult<PagedResult<ReportingHeadTicketDto>>.Fail(error.Message, error.ErrorType);
 
         var tickets = await LoadDepartmentTicketsAsync(department!.Id, cancellationToken, reviewStatus, status, search);
-        return ServiceResult<IReadOnlyList<ReportingHeadTicketDto>>.Ok(tickets);
+        page = page < 1 ? 1 : page;
+        pageSize = pageSize is >= 1 and <= 100 ? pageSize : 10;
+        var totalCount = tickets.Count;
+        var items = tickets.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        return ServiceResult<PagedResult<ReportingHeadTicketDto>>.Ok(
+            new PagedResult<ReportingHeadTicketDto>(items, totalCount, page, pageSize));
     }
 
     private async Task<(Department? Department, ServiceResult<object>? Error)> ResolveTargetDepartmentAsync(

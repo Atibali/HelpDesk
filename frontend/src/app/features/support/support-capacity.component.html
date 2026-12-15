@@ -162,6 +162,19 @@
               </tbody>
             </table>
           </div>
+          <footer class="pagination-bar">
+            <div>Showing {{ q.queuedTotalCount === 0 ? 0 : (q.queuedPage - 1) * q.queuedPageSize + 1 }}–{{ q.queuedPage * q.queuedPageSize > q.queuedTotalCount ? q.queuedTotalCount : q.queuedPage * q.queuedPageSize }} of {{ q.queuedTotalCount }} queued ticket(s)</div>
+            <div class="page-controls">
+              <select [(ngModel)]="queuedPageSize" (change)="onQueuedPageSizeChange()" aria-label="Queued tickets per page">
+                <option [ngValue]="10">10 per page</option>
+                <option [ngValue]="20">20 per page</option>
+                <option [ngValue]="50">50 per page</option>
+              </select>
+              <button type="button" class="btn-secondary" [disabled]="q.queuedPage <= 1" (click)="goToQueuedPage(q.queuedPage - 1)">Previous</button>
+              <span>Page {{ q.queuedPage }} of {{ queuedPageCount(q.queuedTotalCount, q.queuedPageSize) }}</span>
+              <button type="button" class="btn-secondary" [disabled]="q.queuedPage * q.queuedPageSize >= q.queuedTotalCount" (click)="goToQueuedPage(q.queuedPage + 1)">Next</button>
+            </div>
+          </footer>
         }
       </section>
 
@@ -196,6 +209,19 @@
               </tbody>
             </table>
           </div>
+          <footer class="pagination-bar">
+            <div>Showing {{ q.recentLogsTotalCount === 0 ? 0 : (q.recentLogsPage - 1) * q.recentLogsPageSize + 1 }}–{{ q.recentLogsPage * q.recentLogsPageSize > q.recentLogsTotalCount ? q.recentLogsTotalCount : q.recentLogsPage * q.recentLogsPageSize }} of {{ q.recentLogsTotalCount }} activity log(s)</div>
+            <div class="page-controls">
+              <select [(ngModel)]="recentLogsPageSize" (change)="onRecentLogsPageSizeChange()" aria-label="Activity logs per page">
+                <option [ngValue]="10">10 per page</option>
+                <option [ngValue]="20">20 per page</option>
+                <option [ngValue]="50">50 per page</option>
+              </select>
+              <button type="button" class="btn-secondary" [disabled]="q.recentLogsPage <= 1" (click)="goToRecentLogsPage(q.recentLogsPage - 1)">Previous</button>
+              <span>Page {{ q.recentLogsPage }} of {{ queuedPageCount(q.recentLogsTotalCount, q.recentLogsPageSize) }}</span>
+              <button type="button" class="btn-secondary" [disabled]="q.recentLogsPage * q.recentLogsPageSize >= q.recentLogsTotalCount" (click)="goToRecentLogsPage(q.recentLogsPage + 1)">Next</button>
+            </div>
+          </footer>
         </section>
       }
     }

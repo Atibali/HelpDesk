@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using HelpDesk.Application.Common.Models;
 using HelpDesk.Domain.Enums;
 
 namespace HelpDesk.Application.Features.Support;
@@ -90,4 +91,4 @@ public sealed record SupportAssignedTicketDto(
 public sealed record SupportDashboardDto(
     SupportMemberStatusDto Profile,
     SupportWorkloadStatsDto Workload,
-    IReadOnlyList<SupportAssignedTicketDto> AssignedTickets);
+    PagedResult<SupportAssignedTicketDto> AssignedTickets);

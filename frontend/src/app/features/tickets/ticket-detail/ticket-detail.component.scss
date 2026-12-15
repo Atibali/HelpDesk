@@ -78,10 +78,14 @@
 }
 
 .ticket-header-card {
+  min-width: 0;
+
   h1 {
     margin: 0.7rem 0 0.35rem;
     font-size: 1.4rem;
     color: #0f172a;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 }
 
@@ -91,6 +95,11 @@
   align-items: flex-start;
   gap: 1rem;
   flex-wrap: wrap;
+
+  > div:first-child {
+    min-width: 0;
+    flex: 1 1 28rem;
+  }
 }
 
 .workflow-actions {

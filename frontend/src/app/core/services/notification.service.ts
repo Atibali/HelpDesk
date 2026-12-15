@@ -30,6 +30,25 @@ export class NotificationService {
     );
   }
 
+  loadNotificationPage(
+    unreadOnly: boolean,
+    page: number,
+    pageSize: number
+  ): Observable<ApiResponse<NotificationSummary>> {
+    const params = new HttpParams()
+      .set('unreadOnly', unreadOnly)
+      .set('page', page)
+      .set('pageSize', pageSize);
+
+    return this.http.get<ApiResponse<NotificationSummary>>(this.apiUrl, { params }).pipe(
+      tap((res) => {
+        if (res.success && res.data) {
+          this.applySummary(res.data, false);
+        }
+      })
+    );
+  }
+
   markAsRead(notificationId: number): Observable<ApiResponse<NotificationSummary>> {
     return this.http
       .patch<ApiResponse<NotificationSummary>>(`${this.apiUrl}/${notificationId}/read`, {})

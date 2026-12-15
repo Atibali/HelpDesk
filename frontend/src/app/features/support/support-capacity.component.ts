@@ -34,6 +34,10 @@ export class SupportCapacityComponent implements OnInit {
   protected readonly summary = signal<SupportCapacitySummary | null>(null);
   protected readonly members = signal<SupportMemberStatus[]>([]);
   protected readonly queueOverview = signal<AssignmentQueueOverview | null>(null);
+  protected queuedPage = 1;
+  protected queuedPageSize = 10;
+  protected recentLogsPage = 1;
+  protected recentLogsPageSize = 10;
 
   protected defaultCapacityInput = 3;
   protected autoAssignInput = true;
@@ -57,7 +61,12 @@ export class SupportCapacityComponent implements OnInit {
     if (this.isAdmin()) {
       forkJoin({
         overview: this.supportService.getOverview(),
-        queue: this.supportService.getQueueOverview()
+        queue: this.supportService.getQueueOverview(
+          this.queuedPage,
+          this.queuedPageSize,
+          this.recentLogsPage,
+          this.recentLogsPageSize
+        )
       }).subscribe({
         next: ({ overview, queue }) => {
           if (overview.data) {
@@ -148,6 +157,30 @@ export class SupportCapacityComponent implements OnInit {
 
   protected closeEditMember(): void {
     this.editingMember.set(null);
+  }
+
+  protected goToQueuedPage(page: number): void {
+    this.queuedPage = page;
+    this.loadData();
+  }
+
+  protected onQueuedPageSizeChange(): void {
+    this.queuedPage = 1;
+    this.loadData();
+  }
+
+  protected goToRecentLogsPage(page: number): void {
+    this.recentLogsPage = page;
+    this.loadData();
+  }
+
+  protected onRecentLogsPageSizeChange(): void {
+    this.recentLogsPage = 1;
+    this.loadData();
+  }
+
+  protected queuedPageCount(totalCount: number, pageSize: number): number {
+    return totalCount === 0 ? 1 : Math.ceil(totalCount / pageSize);
   }
 
   protected saveMemberConfig(): void {

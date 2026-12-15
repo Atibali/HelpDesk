@@ -15,13 +15,16 @@ public sealed class NotificationsController(INotificationService notificationSer
     [ProducesResponseType(typeof(ApiResponse<NotificationSummaryDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetMyNotifications(
         [FromQuery] bool unreadOnly = false,
-        [FromQuery] int take = 30,
+        [FromQuery] int? take = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 30,
         CancellationToken cancellationToken = default)
     {
         var result = await notificationService.GetMyNotificationsAsync(
             this.GetCurrentUser().UserId,
             unreadOnly,
-            take,
+            take ?? pageSize,
+            page,
             cancellationToken);
 
         return this.ToActionResult(result);

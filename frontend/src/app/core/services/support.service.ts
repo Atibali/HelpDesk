@@ -37,8 +37,24 @@ export class SupportService {
     return this.http.get<ApiResponse<SupportMemberStatus>>(`${this.supportUrl}/me`);
   }
 
-  getMyDashboard(): Observable<ApiResponse<SupportDashboard>> {
-    return this.http.get<ApiResponse<SupportDashboard>>(`${this.supportUrl}/dashboard`);
+  getMyDashboard(
+    page = 1,
+    pageSize = 10,
+    status?: string,
+    activeOnly = false,
+    search = ''
+  ): Observable<ApiResponse<SupportDashboard>> {
+    let params = new HttpParams().set('page', page).set('pageSize', pageSize);
+    if (status) {
+      params = params.set('status', status);
+    }
+    if (activeOnly) {
+      params = params.set('activeOnly', true);
+    }
+    if (search.trim()) {
+      params = params.set('search', search.trim());
+    }
+    return this.http.get<ApiResponse<SupportDashboard>>(`${this.supportUrl}/dashboard`, { params });
   }
 
   getMyAssignedTickets(): Observable<ApiResponse<SupportAssignedTicket[]>> {
@@ -67,8 +83,18 @@ export class SupportService {
     return this.http.put<ApiResponse<SupportCapacitySummary>>(`${this.supportUrl}/settings`, request);
   }
 
-  getQueueOverview(): Observable<ApiResponse<AssignmentQueueOverview>> {
-    return this.http.get<ApiResponse<AssignmentQueueOverview>>(`${this.supportUrl}/queue`);
+  getQueueOverview(
+    queuedPage = 1,
+    queuedPageSize = 10,
+    recentLogsPage = 1,
+    recentLogsPageSize = 10
+  ): Observable<ApiResponse<AssignmentQueueOverview>> {
+    const params = new HttpParams()
+      .set('queuedPage', queuedPage)
+      .set('queuedPageSize', queuedPageSize)
+      .set('recentLogsPage', recentLogsPage)
+      .set('recentLogsPageSize', recentLogsPageSize);
+    return this.http.get<ApiResponse<AssignmentQueueOverview>>(`${this.supportUrl}/queue`, { params });
   }
 
   processQueue(): Observable<ApiResponse<QueueProcessResult>> {

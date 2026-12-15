@@ -39,6 +39,8 @@ export class ReportingHeadDashboardComponent implements OnInit {
 
   protected readonly reviewTab = signal<ReviewTab>('Pending');
   protected readonly searchQuery = signal('');
+  protected page = 1;
+  protected pageSize = 10;
 
   protected readonly reviewingTicket = signal<ReportingHeadTicket | null>(null);
   protected reviewDecision: ReviewDecision = 'Approved';
@@ -74,6 +76,35 @@ export class ReportingHeadDashboardComponent implements OnInit {
       );
     });
   });
+
+  protected readonly pagedTickets = computed(() => {
+    const items = this.filteredTickets();
+    const start = (this.page - 1) * this.pageSize;
+    return items.slice(start, start + this.pageSize);
+  });
+
+  protected readonly reviewPageTotalPages = computed(() =>
+    Math.ceil(this.filteredTickets().length / this.pageSize)
+  );
+
+  protected setReviewTab(tab: ReviewTab): void {
+    this.reviewTab.set(tab);
+    this.page = 1;
+  }
+
+  protected setSearch(query: string): void {
+    this.searchQuery.set(query);
+    this.page = 1;
+  }
+
+  protected goToReviewPage(page: number): void {
+    if (page < 1 || page > this.reviewPageTotalPages()) return;
+    this.page = page;
+  }
+
+  protected onReviewPageSizeChange(): void {
+    this.page = 1;
+  }
 
   ngOnInit(): void {
     if (this.isAdmin()) {

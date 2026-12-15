@@ -31,7 +31,13 @@ public sealed record AssignmentQueueOverviewDto(
     int MediumQueuedCount,
     int LowQueuedCount,
     IReadOnlyList<QueuedTicketDto> QueuedTickets,
-    IReadOnlyList<AssignmentLogItemDto> RecentAssignmentLogs);
+    IReadOnlyList<AssignmentLogItemDto> RecentAssignmentLogs,
+    int QueuedPage = 1,
+    int QueuedPageSize = 10,
+    int QueuedTotalCount = 0,
+    int RecentLogsPage = 1,
+    int RecentLogsPageSize = 10,
+    int RecentLogsTotalCount = 0);
 
 public sealed record QueueProcessResultDto(
     int ProcessedCount,
