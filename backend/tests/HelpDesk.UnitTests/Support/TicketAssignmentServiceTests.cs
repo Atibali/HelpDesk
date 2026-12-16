@@ -58,9 +58,9 @@ public sealed class TicketAssignmentServiceTests
         await using var db = CreateDb(supportCapacity: 1);
         var assignmentService = new TicketAssignmentService(db);
 
-        var t1 = new Ticket { TicketNumber = "TKT-1", Title = "First", Description = "1234567890", Category = TicketCategory.Hardware, Priority = TicketPriority.Medium, DepartmentId = 1, CreatedByUserId = 1 };
-        var t2 = new Ticket { TicketNumber = "TKT-2", Title = "Second", Description = "1234567890", Category = TicketCategory.Software, Priority = TicketPriority.Medium, DepartmentId = 1, CreatedByUserId = 1 };
-        var t3 = new Ticket { TicketNumber = "TKT-3", Title = "Third", Description = "1234567890", Category = TicketCategory.Network, Priority = TicketPriority.High, DepartmentId = 1, CreatedByUserId = 1 };
+        var t1 = new Ticket { TicketNumber = "TKT-1", Title = "First", Description = "1234567890", Category = TicketCategory.Hardware, Priority = TicketPriority.Medium, ReviewStatus = ReviewStatus.Approved, DepartmentId = 1, CreatedByUserId = 1 };
+        var t2 = new Ticket { TicketNumber = "TKT-2", Title = "Second", Description = "1234567890", Category = TicketCategory.Software, Priority = TicketPriority.Medium, ReviewStatus = ReviewStatus.Approved, DepartmentId = 1, CreatedByUserId = 1 };
+        var t3 = new Ticket { TicketNumber = "TKT-3", Title = "Third", Description = "1234567890", Category = TicketCategory.Network, Priority = TicketPriority.High, ReviewStatus = ReviewStatus.Approved, DepartmentId = 1, CreatedByUserId = 1 };
 
         db.Tickets.AddRange(t1, t2, t3);
 
@@ -94,8 +94,8 @@ public sealed class TicketAssignmentServiceTests
         await eligibilityService.UpdateMyAvailabilityAsync(11, false);
 
         var baseTime = new DateTime(2026, 12, 7, 10, 0, 0, DateTimeKind.Utc);
-        var lowOld = new Ticket { TicketNumber = "TKT-LOW", Title = "Low old", Description = "1234567890", Category = TicketCategory.Hardware, Priority = TicketPriority.Low, DepartmentId = 1, CreatedByUserId = 1, IsQueuedForAssignment = true, QueuedAtUtc = baseTime, CreatedAtUtc = baseTime };
-        var criticalNew = new Ticket { TicketNumber = "TKT-CRIT", Title = "Critical new", Description = "1234567890", Category = TicketCategory.Network, Priority = TicketPriority.Critical, DepartmentId = 1, CreatedByUserId = 1, IsQueuedForAssignment = true, QueuedAtUtc = baseTime.AddMinutes(5), CreatedAtUtc = baseTime.AddMinutes(5) };
+        var lowOld = new Ticket { TicketNumber = "TKT-LOW", Title = "Low old", Description = "1234567890", Category = TicketCategory.Hardware, Priority = TicketPriority.Low, ReviewStatus = ReviewStatus.Approved, DepartmentId = 1, CreatedByUserId = 1, IsQueuedForAssignment = true, QueuedAtUtc = baseTime, CreatedAtUtc = baseTime };
+        var criticalNew = new Ticket { TicketNumber = "TKT-CRIT", Title = "Critical new", Description = "1234567890", Category = TicketCategory.Network, Priority = TicketPriority.Critical, ReviewStatus = ReviewStatus.Approved, DepartmentId = 1, CreatedByUserId = 1, IsQueuedForAssignment = true, QueuedAtUtc = baseTime.AddMinutes(5), CreatedAtUtc = baseTime.AddMinutes(5) };
 
         db.Tickets.AddRange(lowOld, criticalNew);
         await db.SaveChangesAsync();
@@ -122,8 +122,8 @@ public sealed class TicketAssignmentServiceTests
         // Make Support 11 unavailable so only Support 10 (cap 1) can take tickets
         await eligibilityService.UpdateMyAvailabilityAsync(11, false);
 
-        var active = new Ticket { TicketNumber = "TKT-ACT", Title = "Active", Description = "1234567890", Category = TicketCategory.Hardware, Priority = TicketPriority.Medium, Status = TicketStatus.InProgress, DepartmentId = 1, CreatedByUserId = 1, AssignedToUserId = 10 };
-        var queued = new Ticket { TicketNumber = "TKT-Q", Title = "Queued", Description = "1234567890", Category = TicketCategory.Software, Priority = TicketPriority.High, Status = TicketStatus.Open, DepartmentId = 1, CreatedByUserId = 1, IsQueuedForAssignment = true, QueuedAtUtc = DateTime.UtcNow };
+        var active = new Ticket { TicketNumber = "TKT-ACT", Title = "Active", Description = "1234567890", Category = TicketCategory.Hardware, Priority = TicketPriority.Medium, Status = TicketStatus.InProgress, ReviewStatus = ReviewStatus.Approved, DepartmentId = 1, CreatedByUserId = 1, AssignedToUserId = 10 };
+        var queued = new Ticket { TicketNumber = "TKT-Q", Title = "Queued", Description = "1234567890", Category = TicketCategory.Software, Priority = TicketPriority.High, Status = TicketStatus.Open, ReviewStatus = ReviewStatus.Approved, DepartmentId = 1, CreatedByUserId = 1, IsQueuedForAssignment = true, QueuedAtUtc = DateTime.UtcNow };
         db.Tickets.AddRange(active, queued);
         await db.SaveChangesAsync();
 
@@ -138,12 +138,12 @@ public sealed class TicketAssignmentServiceTests
         Assert.Equal(TicketStatus.Assigned, queued.Status);
         Assert.False(queued.IsQueuedForAssignment);
 
-        // Approve & close active ticket, then Support 10 goes unavailable, Support 11 comes available, and closed ticket is reopened -> reassigns to Support 11
-        var approvedAndClosed = await ticketService.ReviewTicketAsync(
+        // Close active ticket, then Support 10 goes unavailable, Support 11 comes available, and closed ticket is reopened -> reassigns to Support 11
+        var closed = await ticketService.CloseTicketAsync(
             active.Id,
-            new ReviewTicketRequest { Decision = ReviewStatus.Approved, CloseTicket = true },
+            new CloseTicketRequest { Remarks = "Verified fix." },
             new CurrentUserContext(99, nameof(UserRole.Admin), 1));
-        Assert.True(approvedAndClosed.Succeeded);
+        Assert.True(closed.Succeeded);
 
         await eligibilityService.UpdateMyAvailabilityAsync(10, false);
         await eligibilityService.UpdateMyAvailabilityAsync(11, true);
@@ -157,5 +157,27 @@ public sealed class TicketAssignmentServiceTests
         Assert.Equal(11, reopened.Data!.AssignedToUserId);
         Assert.Equal("Reopened", reopened.Data.Status);
         Assert.Contains(reopened.Data.AssignmentLogs, l => l.EventType == "Reassigned");
+    }
+
+    [Fact]
+    public async Task TryAssignAndQueue_IgnoresPendingAndRejectedTickets()
+    {
+        await using var db = CreateDb(supportCapacity: 2);
+        var assignmentService = new TicketAssignmentService(db);
+
+        var pending = new Ticket { TicketNumber = "TKT-P", Title = "Pending", Description = "1234567890", Category = TicketCategory.Hardware, Priority = TicketPriority.High, Status = TicketStatus.Open, ReviewStatus = ReviewStatus.Pending, IsQueuedForAssignment = true, DepartmentId = 1, CreatedByUserId = 1 };
+        var rejected = new Ticket { TicketNumber = "TKT-R", Title = "Rejected", Description = "1234567890", Category = TicketCategory.Hardware, Priority = TicketPriority.High, Status = TicketStatus.Open, ReviewStatus = ReviewStatus.Rejected, IsQueuedForAssignment = true, DepartmentId = 1, CreatedByUserId = 1 };
+        db.Tickets.AddRange(pending, rejected);
+        await db.SaveChangesAsync();
+
+        Assert.False(await assignmentService.TryAssignTicketAsync(pending));
+        Assert.False(await assignmentService.TryAssignTicketAsync(rejected));
+
+        var queueResult = await assignmentService.ProcessWaitingQueueAsync();
+        Assert.True(queueResult.Succeeded);
+        Assert.Equal(0, queueResult.Data!.ProcessedCount);
+        Assert.Equal(0, queueResult.Data.AssignedCount);
+        Assert.Null(pending.AssignedToUserId);
+        Assert.Null(rejected.AssignedToUserId);
     }
 }

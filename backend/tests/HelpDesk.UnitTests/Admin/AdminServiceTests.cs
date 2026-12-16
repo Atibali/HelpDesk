@@ -52,13 +52,19 @@ public sealed class AdminServiceTests
             {
                 Id = 10, TicketNumber = "TKT-1", Title = "VPN issue", Description = "1234567890",
                 Category = TicketCategory.Network, Priority = TicketPriority.Critical, Status = TicketStatus.Resolved,
-                ReviewStatus = ReviewStatus.Pending, DepartmentId = 2, CreatedByUserId = 2, AssignedToUserId = 4
+                ReviewStatus = ReviewStatus.Approved, DepartmentId = 2, CreatedByUserId = 2, AssignedToUserId = 4
             },
             new Ticket
             {
                 Id = 11, TicketNumber = "TKT-2", Title = "Waiting ticket", Description = "1234567890",
                 Category = TicketCategory.Software, Priority = TicketPriority.High, Status = TicketStatus.Open,
-                IsQueuedForAssignment = true, DepartmentId = 2, CreatedByUserId = 2
+                ReviewStatus = ReviewStatus.Approved, IsQueuedForAssignment = true, DepartmentId = 2, CreatedByUserId = 2
+            },
+            new Ticket
+            {
+                Id = 12, TicketNumber = "TKT-3", Title = "Pending approval IT", Description = "1234567890",
+                Category = TicketCategory.Hardware, Priority = TicketPriority.Medium, Status = TicketStatus.Open,
+                ReviewStatus = ReviewStatus.Pending, DepartmentId = 1, CreatedByUserId = 2
             }
         );
 
@@ -78,9 +84,10 @@ public sealed class AdminServiceTests
 
         Assert.True(result.Succeeded);
         var data = result.Data!;
-        Assert.Equal(2, data.Tickets.TotalTickets);
+        Assert.Equal(3, data.Tickets.TotalTickets);
         Assert.Equal(1, data.Tickets.ResolvedCount);
         Assert.Equal(1, data.Tickets.PendingReviewCount);
+        Assert.Equal(1, data.Tickets.UnassignedHeadPendingCount);
         Assert.Equal(1, data.Tickets.QueuedCount);
         Assert.Equal(1, data.Tickets.HighActiveCount);
 
@@ -91,7 +98,12 @@ public sealed class AdminServiceTests
 
         var eng = data.Departments.Single(d => d.DepartmentCode == "ENG");
         Assert.Equal("Eng Head", eng.ReportingHeadName);
+        Assert.True(eng.HasActiveReportingHead);
         Assert.Equal(2, eng.TotalTickets);
+
+        var it = data.Departments.Single(d => d.DepartmentCode == "IT");
+        Assert.False(it.HasActiveReportingHead);
+        Assert.Equal(1, it.PendingReviewTickets);
     }
 
     [Fact]

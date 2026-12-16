@@ -27,7 +27,7 @@ public sealed class TicketViewingServiceTests
 
         db.Departments.AddRange(
             new Department { Id = 1, Code = "IT", Name = "IT", IsActive = true },
-            new Department { Id = 2, Code = "ENG", Name = "Engineering", IsActive = true },
+            new Department { Id = 2, Code = "ENG", Name = "Engineering", IsActive = true, ReportingHeadId = 4 },
             new Department { Id = 3, Code = "HR", Name = "Human Resources", IsActive = true }
         );
 
@@ -51,6 +51,7 @@ public sealed class TicketViewingServiceTests
                 Category = TicketCategory.Network,
                 Priority = TicketPriority.High,
                 Status = TicketStatus.Assigned,
+                ReviewStatus = ReviewStatus.Approved,
                 DepartmentId = 2,
                 CreatedByUserId = 1,
                 AssignedToUserId = 3,
@@ -65,6 +66,7 @@ public sealed class TicketViewingServiceTests
                 Category = TicketCategory.Hardware,
                 Priority = TicketPriority.Low,
                 Status = TicketStatus.Open,
+                ReviewStatus = ReviewStatus.Pending,
                 DepartmentId = 2,
                 CreatedByUserId = 1,
                 CreatedAtUtc = baseTime.AddHours(1)
@@ -78,6 +80,7 @@ public sealed class TicketViewingServiceTests
                 Category = TicketCategory.Access,
                 Priority = TicketPriority.Critical,
                 Status = TicketStatus.InProgress,
+                ReviewStatus = ReviewStatus.Approved,
                 DepartmentId = 3,
                 CreatedByUserId = 2,
                 AssignedToUserId = 3,

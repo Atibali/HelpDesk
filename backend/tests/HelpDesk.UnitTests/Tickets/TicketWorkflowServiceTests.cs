@@ -24,7 +24,7 @@ public sealed class TicketWorkflowServiceTests
             new Role { Id = (int)UserRole.ReportingHead, Name = nameof(UserRole.ReportingHead), Description = "ReportingHead" },
             new Role { Id = (int)UserRole.Admin, Name = nameof(UserRole.Admin), Description = "Admin" }
         );
-        db.Departments.Add(new Department { Id = 2, Code = "ENG", Name = "Engineering", IsActive = true });
+        db.Departments.Add(new Department { Id = 2, Code = "ENG", Name = "Engineering", IsActive = true, ReportingHeadId = 6 });
         db.Users.AddRange(
             new User { Id = 1, EmployeeCode = "E1", FullName = "Alice", Email = "alice@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.Employee, DepartmentId = 2, IsActive = true },
             new User { Id = 3, EmployeeCode = "S1", FullName = "Sam Support", Email = "sam@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.SupportTeam, DepartmentId = 2, IsActive = true },
@@ -41,6 +41,7 @@ public sealed class TicketWorkflowServiceTests
             Category = TicketCategory.Software,
             Priority = TicketPriority.Medium,
             Status = initialStatus,
+            ReviewStatus = ReviewStatus.Pending,
             DepartmentId = 2,
             CreatedByUserId = 1,
             AssignedToUserId = assignedTo
@@ -50,13 +51,30 @@ public sealed class TicketWorkflowServiceTests
     }
 
     [Fact]
-    public async Task FullLifecycle_OpenToInProgressResolvedClosedReopened_Works()
+    public async Task FullLifecycle_ApprovedTicket_OpenToInProgressResolvedClosedReopened_Works()
     {
-        await using var db = CreateDb(TicketStatus.Open, assignedTo: 3);
+        await using var db = CreateDb(TicketStatus.Open, assignedTo: null);
         var sut = new TicketService(db, new SqlTicketNumberGenerator(db));
         var employee = new CurrentUserContext(1, nameof(UserRole.Employee), 2);
         var support = new CurrentUserContext(3, nameof(UserRole.SupportTeam), 2);
         var head = new CurrentUserContext(6, nameof(UserRole.ReportingHead), 2);
+        var admin = new CurrentUserContext(5, nameof(UserRole.Admin), 2);
+
+        // Support/Admin cannot start work before Reporting Head approves
+        var unapprovedStart = await sut.ChangeStatusAsync(50, new ChangeTicketStatusRequest { TargetStatus = TicketStatus.InProgress }, admin);
+        Assert.False(unapprovedStart.Succeeded);
+        Assert.Equal(ServiceErrorType.Validation, unapprovedStart.ErrorType);
+
+        // Reporting Head approves intake request
+        var approve = await sut.ReviewTicketAsync(50, new ReviewTicketRequest { Decision = ReviewStatus.Approved, Remarks = "Approved for support." }, head);
+        Assert.True(approve.Succeeded);
+        Assert.Equal("Approved", approve.Data!.ReviewStatus);
+
+        // Simulate assigned support member starting and resolving work
+        var ticketEntity = await db.Tickets.FindAsync(50);
+        ticketEntity!.AssignedToUserId = 3;
+        ticketEntity.Status = TicketStatus.Assigned;
+        await db.SaveChangesAsync();
 
         var start = await sut.ChangeStatusAsync(50, new ChangeTicketStatusRequest { TargetStatus = TicketStatus.InProgress }, support);
         Assert.True(start.Succeeded);
@@ -65,27 +83,22 @@ public sealed class TicketWorkflowServiceTests
         var resolve = await sut.ResolveTicketAsync(50, new ResolveTicketRequest { ResolutionNotes = "Repaired Office profile and cleared cache." }, support);
         Assert.True(resolve.Succeeded);
         Assert.Equal("Resolved", resolve.Data!.Status);
-        Assert.False(resolve.Data.AvailableActions.CanClose);
+        Assert.Equal("Approved", resolve.Data.ReviewStatus);
+        Assert.False(resolve.Data.AvailableActions.CanClose); // Support cannot close tickets
         Assert.False(resolve.Data.AvailableActions.CanReopen);
 
-        // Resolved tickets cannot be manually reopened directly (must be closed first, or rejected in review)
+        var empViewAfterResolve = await sut.GetTicketByIdAsync(50, employee);
+        Assert.True(empViewAfterResolve.Data!.AvailableActions.CanClose);
+
+        // Resolved tickets cannot be manually reopened directly (must be closed first)
         var resolvedReopen = await sut.ReopenTicketAsync(50, new ReopenTicketRequest { Reason = "Trying direct reopen before close." }, head);
         Assert.False(resolvedReopen.Succeeded);
         Assert.Equal(ServiceErrorType.Validation, resolvedReopen.ErrorType);
 
-        // Support team cannot close tickets, and unapproved tickets cannot be closed
+        // Support team cannot close tickets
         var supportClose = await sut.CloseTicketAsync(50, new CloseTicketRequest(), support);
         Assert.False(supportClose.Succeeded);
         Assert.Equal(ServiceErrorType.Forbidden, supportClose.ErrorType);
-
-        var unapprovedClose = await sut.CloseTicketAsync(50, new CloseTicketRequest { Remarks = "Trying early close." }, employee);
-        Assert.False(unapprovedClose.Succeeded);
-        Assert.Equal(ServiceErrorType.Validation, unapprovedClose.ErrorType);
-
-        // Reporting Head approves review -> now ticket can be closed
-        var approve = await sut.ReviewTicketAsync(50, new ReviewTicketRequest { Decision = ReviewStatus.Approved, Remarks = "Fix verified." }, head);
-        Assert.True(approve.Succeeded);
-        Assert.True(approve.Data!.AvailableActions.CanClose);
 
         var close = await sut.CloseTicketAsync(50, new CloseTicketRequest { Remarks = "Verified working." }, employee);
         Assert.True(close.Succeeded);
@@ -94,7 +107,7 @@ public sealed class TicketWorkflowServiceTests
         var reopen = await sut.ReopenTicketAsync(50, new ReopenTicketRequest { Reason = "Issue returned after reboot." }, employee);
         Assert.True(reopen.Succeeded);
         Assert.Equal("Reopened", reopen.Data!.Status);
-        Assert.Equal("Pending", reopen.Data.ReviewStatus);
+        Assert.Equal("Approved", reopen.Data.ReviewStatus);
         Assert.Equal(1, reopen.Data.ReopenCount);
         Assert.Contains(reopen.Data.Comments, c => c.CommentText.Contains("Issue returned"));
     }
@@ -103,6 +116,10 @@ public sealed class TicketWorkflowServiceTests
     public async Task AdminResolvedAndClosedUnassignedTicket_ReturnsResolverWithoutChangingAssignment()
     {
         await using var db = CreateDb(TicketStatus.InProgress, assignedTo: null);
+        var ticket = await db.Tickets.FindAsync(50);
+        ticket!.ReviewStatus = ReviewStatus.Approved;
+        await db.SaveChangesAsync();
+
         var sut = new TicketService(db, new SqlTicketNumberGenerator(db));
         var admin = new CurrentUserContext(5, nameof(UserRole.Admin), 2);
 
@@ -112,9 +129,9 @@ public sealed class TicketWorkflowServiceTests
             admin);
         Assert.True(resolved.Succeeded);
 
-        var closed = await sut.ReviewTicketAsync(
+        var closed = await sut.CloseTicketAsync(
             50,
-            new ReviewTicketRequest { Decision = ReviewStatus.Approved, CloseTicket = true },
+            new CloseTicketRequest { Remarks = "Closed by admin." },
             admin);
         Assert.True(closed.Succeeded);
         Assert.Equal("Closed", closed.Data!.Status);
@@ -132,6 +149,10 @@ public sealed class TicketWorkflowServiceTests
     public async Task AdminResolvesAssignedTicket_TicketListIncludesAssigneeAndResolver()
     {
         await using var db = CreateDb(TicketStatus.InProgress, assignedTo: 3);
+        var ticket = await db.Tickets.FindAsync(50);
+        ticket!.ReviewStatus = ReviewStatus.Approved;
+        await db.SaveChangesAsync();
+
         var sut = new TicketService(db, new SqlTicketNumberGenerator(db));
         var admin = new CurrentUserContext(5, nameof(UserRole.Admin), 2);
 
@@ -141,9 +162,9 @@ public sealed class TicketWorkflowServiceTests
             admin);
         Assert.True(resolved.Succeeded);
 
-        var closed = await sut.ReviewTicketAsync(
+        var closed = await sut.CloseTicketAsync(
             50,
-            new ReviewTicketRequest { Decision = ReviewStatus.Approved, CloseTicket = true },
+            new CloseTicketRequest { Remarks = "Closed by admin." },
             admin);
         Assert.True(closed.Succeeded);
 
@@ -158,6 +179,10 @@ public sealed class TicketWorkflowServiceTests
     public async Task InvalidTransitions_AreRejected()
     {
         await using var db = CreateDb(TicketStatus.Open, assignedTo: 3);
+        var ticket = await db.Tickets.FindAsync(50);
+        ticket!.ReviewStatus = ReviewStatus.Approved;
+        await db.SaveChangesAsync();
+
         var sut = new TicketService(db, new SqlTicketNumberGenerator(db));
         var support = new CurrentUserContext(3, nameof(UserRole.SupportTeam), 2);
         var admin = new CurrentUserContext(5, nameof(UserRole.Admin), 2);
@@ -178,6 +203,10 @@ public sealed class TicketWorkflowServiceTests
     public async Task Permissions_EmployeeCannotResolve_UnassignedSupportDenied()
     {
         await using var db = CreateDb(TicketStatus.InProgress, assignedTo: 3);
+        var ticket = await db.Tickets.FindAsync(50);
+        ticket!.ReviewStatus = ReviewStatus.Approved;
+        await db.SaveChangesAsync();
+
         var sut = new TicketService(db, new SqlTicketNumberGenerator(db));
         var employee = new CurrentUserContext(1, nameof(UserRole.Employee), 2);
         var otherSupport = new CurrentUserContext(4, nameof(UserRole.SupportTeam), 2);

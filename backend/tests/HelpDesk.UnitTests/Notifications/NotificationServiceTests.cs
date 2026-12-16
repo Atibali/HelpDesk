@@ -77,6 +77,16 @@ public sealed class NotificationServiceTests
         Assert.True(created.Succeeded);
         var ticketId = created.Data!.Id;
 
+        // Head receives TicketCreated and approves -> triggers TicketReviewed for employee and TicketAssigned for Support
+        var headNotifsBeforeApprove = await notifService.GetMyNotificationsAsync(3);
+        Assert.Contains(headNotifsBeforeApprove.Data!.Items, n => n.EventType == nameof(NotificationEventType.TicketCreated));
+
+        var approved = await ticketService.ReviewTicketAsync(ticketId, new ReviewTicketRequest { Decision = ReviewStatus.Approved, Remarks = "Approved." }, head);
+        Assert.True(approved.Succeeded);
+
+        var empAfterReview = await notifService.GetMyNotificationsAsync(1);
+        Assert.Contains(empAfterReview.Data!.Items, n => n.EventType == nameof(NotificationEventType.TicketReviewed));
+
         var updateRequest = new UpdateTicketRequest
         {
             Title = "Printer jam",
@@ -90,7 +100,7 @@ public sealed class NotificationServiceTests
         var unchanged = await ticketService.UpdateTicketAsync(ticketId, updateRequest, sup);
         Assert.True(unchanged.Succeeded);
 
-        // Head receives TicketCreated, Support receives assignment, and the creator receives the update.
+        // Support receives assignment, and the creator receives the update.
         var supNotifs = await notifService.GetMyNotificationsAsync(2);
         Assert.Contains(supNotifs.Data!.Items, n => n.EventType == nameof(NotificationEventType.TicketAssigned));
         Assert.DoesNotContain(supNotifs.Data!.Items, n => n.EventType == nameof(NotificationEventType.TicketUpdated));
@@ -100,9 +110,6 @@ public sealed class NotificationServiceTests
             empNotifs.Data!.Items, n => n.EventType == nameof(NotificationEventType.TicketUpdated));
         Assert.Contains("category", updateNotification.Message);
         Assert.DoesNotContain(empNotifs.Data.Items, n => n.EventType == nameof(NotificationEventType.StatusChanged));
-
-        var headNotifs = await notifService.GetMyNotificationsAsync(3);
-        Assert.Contains(headNotifs.Data!.Items, n => n.EventType == nameof(NotificationEventType.TicketCreated));
 
         // Internal note from Support must NOT notify Employee creator
         await ticketService.AddCommentAsync(ticketId, new AddCommentRequest { CommentText = "Internal hardware note", IsInternalNote = true }, sup);
@@ -114,10 +121,11 @@ public sealed class NotificationServiceTests
         var headAfterResolve = await notifService.GetMyNotificationsAsync(3);
         Assert.Contains(headAfterResolve.Data!.Items, n => n.EventType == nameof(NotificationEventType.TicketResolved));
 
-        // Approve & Close triggers TicketReviewed
-        await ticketService.ReviewTicketAsync(ticketId, new ReviewTicketRequest { Decision = ReviewStatus.Approved, CloseTicket = true }, head);
-        var empAfterReview = await notifService.GetMyNotificationsAsync(1);
-        Assert.Contains(empAfterReview.Data!.Items, n => n.EventType == nameof(NotificationEventType.TicketReviewed));
+        // Close notifies Employee & Assigned Support
+        var closed = await ticketService.CloseTicketAsync(ticketId, new CloseTicketRequest { Remarks = "Confirmed fixed." }, head);
+        Assert.True(closed.Succeeded);
+        var empAfterClose = await notifService.GetMyNotificationsAsync(1);
+        Assert.Contains(empAfterClose.Data!.Items, n => n.EventType == nameof(NotificationEventType.TicketClosed));
     }
 
     [Fact]

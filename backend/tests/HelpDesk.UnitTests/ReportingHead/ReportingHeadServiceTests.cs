@@ -1,5 +1,8 @@
 using HelpDesk.Application.Common.Models;
+using HelpDesk.Application.Features.Notifications;
+using HelpDesk.Application.Features.Support;
 using HelpDesk.Application.Features.Tickets;
+using HelpDesk.Domain.Constants;
 using HelpDesk.Domain.Entities;
 using HelpDesk.Domain.Enums;
 using HelpDesk.Infrastructure.Features.ReportingHead;
@@ -11,6 +14,64 @@ namespace HelpDesk.UnitTests.ReportingHead;
 
 public sealed class ReportingHeadServiceTests
 {
+    private sealed class SequenceStubGenerator(int start = 2001) : ITicketNumberGenerator
+    {
+        private int _next = start;
+        public Task<string> NextTicketNumberAsync(DateTime utcNow, CancellationToken cancellationToken = default)
+            => Task.FromResult($"TKT-{utcNow.Year}-{_next++:D5}");
+    }
+
+    private sealed class SpyAssignmentService(ITicketAssignmentService inner) : ITicketAssignmentService
+    {
+        public int TryAssignCallCount { get; private set; }
+
+        public Task<bool> TryAssignTicketAsync(
+            Ticket ticket,
+            int? previousAssignedUserId = null,
+            bool isReassignment = false,
+            CancellationToken cancellationToken = default)
+        {
+            TryAssignCallCount++;
+            return inner.TryAssignTicketAsync(ticket, previousAssignedUserId, isReassignment, cancellationToken);
+        }
+
+        public Task<ServiceResult<QueueProcessResultDto>> ProcessWaitingQueueAsync(CancellationToken cancellationToken = default)
+            => inner.ProcessWaitingQueueAsync(cancellationToken);
+
+        public Task<ServiceResult<AssignmentQueueOverviewDto>> GetQueueOverviewAsync(
+            int queuedPage = 1,
+            int queuedPageSize = 10,
+            int recentLogsPage = 1,
+            int recentLogsPageSize = 10,
+            CancellationToken cancellationToken = default)
+            => inner.GetQueueOverviewAsync(queuedPage, queuedPageSize, recentLogsPage, recentLogsPageSize, cancellationToken);
+    }
+
+    private sealed class FailingNotificationService : INotificationService
+    {
+        public Task<ServiceResult<NotificationSummaryDto>> GetMyNotificationsAsync(int userId, bool unreadOnly = false, int take = 30, int page = 1, CancellationToken cancellationToken = default)
+            => throw new NotImplementedException();
+
+        public Task<ServiceResult<NotificationSummaryDto>> MarkAsReadAsync(int notificationId, int userId, CancellationToken cancellationToken = default)
+            => throw new NotImplementedException();
+
+        public Task<ServiceResult<NotificationSummaryDto>> MarkAllAsReadAsync(int userId, CancellationToken cancellationToken = default)
+            => throw new NotImplementedException();
+
+        public Task SendTicketNotificationsAsync(
+            int ticketId,
+            IEnumerable<int?> recipientIds,
+            int excludeUserId,
+            NotificationEventType eventType,
+            string title,
+            string message,
+            DateTime whenUtc,
+            CancellationToken cancellationToken = default)
+        {
+            throw new InvalidOperationException("Simulated notification delivery failure.");
+        }
+    }
+
     private static HelpDeskDbContext CreateDb()
     {
         var options = new DbContextOptionsBuilder<HelpDeskDbContext>()
@@ -26,15 +87,26 @@ public sealed class ReportingHeadServiceTests
             new Role { Id = (int)UserRole.Admin, Name = nameof(UserRole.Admin), Description = "Admin" }
         );
         db.Departments.AddRange(
-            new Department { Id = 1, Code = "IT", Name = "Information Technology", IsActive = true },
-            new Department { Id = 2, Code = "ENG", Name = "Engineering", IsActive = true }
+            new Department { Id = 1, Code = "IT", Name = "Information Technology", IsActive = true, ReportingHeadId = 7 },
+            new Department { Id = 2, Code = "ENG", Name = "Engineering", IsActive = true, ReportingHeadId = 3 }
+        );
+        db.SystemSettings.AddRange(
+            new SystemSetting { Id = 1, SettingKey = SystemSettingKeys.DefaultSupportCapacity, SettingValue = "3" },
+            new SystemSetting { Id = 2, SettingKey = SystemSettingKeys.AutoAssignmentEnabled, SettingValue = "true" }
         );
         db.Users.AddRange(
             new User { Id = 1, EmployeeCode = "E-ENG", FullName = "Eng Emp", Email = "e.eng@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.Employee, DepartmentId = 2, IsActive = true },
             new User { Id = 2, EmployeeCode = "E-IT", FullName = "IT Emp", Email = "e.it@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.Employee, DepartmentId = 1, IsActive = true },
             new User { Id = 3, EmployeeCode = "H-ENG", FullName = "Eng Head", Email = "h.eng@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.ReportingHead, DepartmentId = 2, IsActive = true },
             new User { Id = 4, EmployeeCode = "ADM", FullName = "Admin", Email = "admin@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.Admin, DepartmentId = 1, IsActive = true },
-            new User { Id = 5, EmployeeCode = "SUP", FullName = "Support", Email = "sup@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.SupportTeam, DepartmentId = 1, IsActive = true }
+            new User
+            {
+                Id = 5, EmployeeCode = "SUP", FullName = "Alex Support", Email = "sup@helpdesk.local", PasswordHash = "x",
+                RoleId = (int)UserRole.SupportTeam, DepartmentId = 1, IsActive = true,
+                SupportProfile = new SupportProfile { UserId = 5, IsAvailable = true, IsEligibleForAutoAssign = true, MaxActiveTickets = 3 }
+            },
+            new User { Id = 6, EmployeeCode = "H-UNASSIGNED", FullName = "Other Eng Head", Email = "h2.eng@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.ReportingHead, DepartmentId = 2, IsActive = true },
+            new User { Id = 7, EmployeeCode = "H-IT", FullName = "IT Head", Email = "h.it@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.ReportingHead, DepartmentId = 1, IsActive = true }
         );
         db.Tickets.AddRange(
             new Ticket
@@ -70,52 +142,46 @@ public sealed class ReportingHeadServiceTests
     }
 
     [Fact]
-    public async Task GetDashboardAsync_ReportingHead_ScopesToOwnDepartmentAndBlocksOtherDepartment()
+    public async Task GetDashboardAsync_ReportingHead_ShowsPendingApprovalsAndScopesByDepartmentReportingHeadId()
     {
         await using var db = CreateDb();
         var sut = new ReportingHeadService(db);
         var engHead = new CurrentUserContext(3, nameof(UserRole.ReportingHead), 2);
+        var unassignedEngHead = new CurrentUserContext(6, nameof(UserRole.ReportingHead), 2);
+        var admin = new CurrentUserContext(4, nameof(UserRole.Admin), 1);
 
         var dashboard = await sut.GetDashboardAsync(engHead);
         Assert.True(dashboard.Succeeded);
         Assert.Equal("ENG", dashboard.Data!.Summary.DepartmentCode);
         Assert.Equal(1, dashboard.Data.Summary.TotalTickets);
-        Assert.Equal(0, dashboard.Data.Summary.PendingReviewCount);
+        Assert.Equal(1, dashboard.Data.Summary.PendingReviewCount);
         Assert.Single(dashboard.Data.Tickets);
         Assert.Equal("TKT-2026-01010", dashboard.Data.Tickets[0].TicketNumber);
-        Assert.False(dashboard.Data.Tickets[0].CanReview);
+        Assert.True(dashboard.Data.Tickets[0].CanReview);
 
-        var ticket = await db.Tickets.FindAsync(10);
-        ticket!.Status = TicketStatus.Resolved;
-        await db.SaveChangesAsync();
+        // Admin can view department approval details, but CanReview must be false
+        var adminView = await sut.GetDashboardAsync(admin, departmentId: 2);
+        Assert.True(adminView.Succeeded);
+        Assert.False(adminView.Data!.Tickets[0].CanReview);
 
-        var resolvedDashboard = await sut.GetDashboardAsync(engHead);
-        Assert.Equal(1, resolvedDashboard.Data!.Summary.PendingReviewCount);
-        Assert.True(resolvedDashboard.Data.Tickets[0].CanReview);
-
+        // Cross-department access blocked
         var crossDept = await sut.GetDashboardAsync(engHead, departmentId: 1);
         Assert.False(crossDept.Succeeded);
         Assert.Equal(ServiceErrorType.Forbidden, crossDept.ErrorType);
+
+        // User with ReportingHead role in same User.DepartmentId but NOT Department.ReportingHeadId is blocked
+        var notAssignedHead = await sut.GetDashboardAsync(unassignedEngHead);
+        Assert.False(notAssignedHead.Succeeded);
+        Assert.Equal(ServiceErrorType.Forbidden, notAssignedHead.ErrorType);
     }
 
     [Fact]
-    public async Task ReviewTicketAsync_UnresolvedRejectedAndResolvedApproveReject_Works()
+    public async Task ApproveTicket_RecordsApprovalTriggersAssignmentOnceAndBlocksDuplicates()
     {
         await using var db = CreateDb();
-        var ticketService = new TicketService(db, new SqlTicketNumberGenerator(db));
+        var spyAssign = new SpyAssignmentService(new TicketAssignmentService(db));
+        var ticketService = new TicketService(db, new SequenceStubGenerator(), spyAssign);
         var engHead = new CurrentUserContext(3, nameof(UserRole.ReportingHead), 2);
-
-        // Cannot review before Support resolves the ticket
-        var unresolved = await ticketService.ReviewTicketAsync(
-            10,
-            new ReviewTicketRequest { Decision = ReviewStatus.Approved },
-            engHead);
-        Assert.False(unresolved.Succeeded);
-        Assert.Equal(ServiceErrorType.Validation, unresolved.ErrorType);
-
-        var ticket = await db.Tickets.FindAsync(10);
-        ticket!.Status = TicketStatus.Resolved;
-        await db.SaveChangesAsync();
 
         var approved = await ticketService.ReviewTicketAsync(
             10,
@@ -124,9 +190,45 @@ public sealed class ReportingHeadServiceTests
 
         Assert.True(approved.Succeeded);
         Assert.Equal("Approved", approved.Data!.ReviewStatus);
+        Assert.Equal(3, approved.Data.ReviewedByUserId);
         Assert.Equal("Eng Head", approved.Data.ReviewedByName);
+        Assert.NotNull(approved.Data.ReviewedAtUtc);
         Assert.Equal("Approved for Q4 tooling budget.", approved.Data.ReviewRemarks);
+        Assert.False(approved.Data.AvailableActions.CanReview);
+
+        // Assignment triggered after approval
+        Assert.Equal(1, spyAssign.TryAssignCallCount);
+        Assert.Equal("Assigned", approved.Data.Status);
+        Assert.Equal(5, approved.Data.AssignedToUserId);
+        Assert.Equal("Alex Support", approved.Data.AssignedToName);
         Assert.True(await db.TicketAuditLogs.AnyAsync(a => a.TicketId == 10 && a.ActionType == AuditActionType.Reviewed));
+        Assert.True(await db.Notifications.AnyAsync(n => n.RecipientUserId == 1 && n.TicketId == 10 && n.EventType == NotificationEventType.TicketReviewed));
+
+        // Duplicate approval or post-approval rejection must fail with Conflict and never re-trigger assignment
+        var dupApprove = await ticketService.ReviewTicketAsync(
+            10,
+            new ReviewTicketRequest { Decision = ReviewStatus.Approved, Remarks = "Duplicate approve" },
+            engHead);
+        Assert.False(dupApprove.Succeeded);
+        Assert.Equal(ServiceErrorType.Conflict, dupApprove.ErrorType);
+
+        var postApproveReject = await ticketService.ReviewTicketAsync(
+            10,
+            new ReviewTicketRequest { Decision = ReviewStatus.Rejected, Remarks = "Trying to reject after approval" },
+            engHead);
+        Assert.False(postApproveReject.Succeeded);
+        Assert.Equal(ServiceErrorType.Conflict, postApproveReject.ErrorType);
+        Assert.Equal(1, spyAssign.TryAssignCallCount);
+    }
+
+    [Fact]
+    public async Task RejectTicket_StoresReasonNotifiesEmployeePreventsAssignmentAndAllowsNewRequest()
+    {
+        await using var db = CreateDb();
+        var spyAssign = new SpyAssignmentService(new TicketAssignmentService(db));
+        var ticketService = new TicketService(db, new SequenceStubGenerator(), spyAssign);
+        var engHead = new CurrentUserContext(3, nameof(UserRole.ReportingHead), 2);
+        var employee = new CurrentUserContext(1, nameof(UserRole.Employee), 2);
 
         var rejected = await ticketService.ReviewTicketAsync(
             10,
@@ -135,17 +237,51 @@ public sealed class ReportingHeadServiceTests
 
         Assert.True(rejected.Succeeded);
         Assert.Equal("Rejected", rejected.Data!.ReviewStatus);
-        Assert.Equal("Reopened", rejected.Data.Status);
+        Assert.Equal("Open", rejected.Data.Status);
+        Assert.Null(rejected.Data.AssignedToUserId);
+        Assert.False(rejected.Data.IsQueuedForAssignment);
+        Assert.Equal("Superseded by team license pool.", rejected.Data.ReviewRemarks);
+        Assert.Equal(0, spyAssign.TryAssignCallCount);
+        Assert.True(await db.Notifications.AnyAsync(n =>
+            n.RecipientUserId == 1 &&
+            n.TicketId == 10 &&
+            n.EventType == NotificationEventType.TicketReviewed &&
+            n.Message.Contains("Superseded by team license pool.")));
+
+        // Duplicate rejection blocked
+        var dupReject = await ticketService.ReviewTicketAsync(
+            10,
+            new ReviewTicketRequest { Decision = ReviewStatus.Rejected, Remarks = "Second rejection attempt." },
+            engHead);
+        Assert.False(dupReject.Succeeded);
+        Assert.Equal(ServiceErrorType.Conflict, dupReject.ErrorType);
+
+        // Employee can submit a fresh ticket after rejection
+        var newTicket = await ticketService.CreateTicketAsync(
+            new CreateTicketRequest(
+                "Request standard IDE license",
+                "Submitting updated request using approved standard IDE.",
+                TicketCategory.Software,
+                TicketPriority.Medium),
+            employee);
+
+        Assert.True(newTicket.Succeeded);
+        Assert.Equal("Pending", newTicket.Data!.ReviewStatus);
+        Assert.Equal("Open", newTicket.Data.Status);
     }
 
     [Fact]
-    public async Task ReviewTicketAsync_CrossDepartmentOrShortRejectRemarks_Fails()
+    public async Task ReviewTicketAsync_AuthorizationAndValidationGuards_Enforced()
     {
         await using var db = CreateDb();
-        var ticketService = new TicketService(db, new SqlTicketNumberGenerator(db));
+        var ticketService = new TicketService(db, new SequenceStubGenerator());
         var engHead = new CurrentUserContext(3, nameof(UserRole.ReportingHead), 2);
+        var unassignedEngHead = new CurrentUserContext(6, nameof(UserRole.ReportingHead), 2);
         var employee = new CurrentUserContext(1, nameof(UserRole.Employee), 2);
+        var support = new CurrentUserContext(5, nameof(UserRole.SupportTeam), 1);
+        var admin = new CurrentUserContext(4, nameof(UserRole.Admin), 1);
 
+        // Cross-department Reporting Head denied
         var crossDept = await ticketService.ReviewTicketAsync(
             11,
             new ReviewTicketRequest { Decision = ReviewStatus.Approved },
@@ -153,12 +289,26 @@ public sealed class ReportingHeadServiceTests
         Assert.False(crossDept.Succeeded);
         Assert.Equal(ServiceErrorType.Forbidden, crossDept.ErrorType);
 
-        var empAttempt = await ticketService.ReviewTicketAsync(
+        // ReportingHead in same User.DepartmentId without Department.ReportingHeadId denied
+        var nonAssignedHead = await ticketService.ReviewTicketAsync(
             10,
             new ReviewTicketRequest { Decision = ReviewStatus.Approved },
-            employee);
-        Assert.False(empAttempt.Succeeded);
-        Assert.Equal(ServiceErrorType.Forbidden, empAttempt.ErrorType);
+            unassignedEngHead);
+        Assert.False(nonAssignedHead.Succeeded);
+        Assert.Equal(ServiceErrorType.Forbidden, nonAssignedHead.ErrorType);
+
+        // Employee, SupportTeam, and Admin all denied
+        Assert.Equal(ServiceErrorType.Forbidden, (await ticketService.ReviewTicketAsync(10, new ReviewTicketRequest { Decision = ReviewStatus.Approved }, employee)).ErrorType);
+        Assert.Equal(ServiceErrorType.Forbidden, (await ticketService.ReviewTicketAsync(10, new ReviewTicketRequest { Decision = ReviewStatus.Approved }, support)).ErrorType);
+        Assert.Equal(ServiceErrorType.Forbidden, (await ticketService.ReviewTicketAsync(10, new ReviewTicketRequest { Decision = ReviewStatus.Approved }, admin)).ErrorType);
+
+        // Rejection without valid reason fails validation
+        var emptyReject = await ticketService.ReviewTicketAsync(
+            10,
+            new ReviewTicketRequest { Decision = ReviewStatus.Rejected, Remarks = "   " },
+            engHead);
+        Assert.False(emptyReject.Succeeded);
+        Assert.Equal(ServiceErrorType.Validation, emptyReject.ErrorType);
 
         var shortReject = await ticketService.ReviewTicketAsync(
             10,
@@ -169,76 +319,30 @@ public sealed class ReportingHeadServiceTests
     }
 
     [Fact]
-    public async Task RejectingResolvedTicket_ReopensTicketResetsReviewOnReResolveAndAllowsApproveAndClose()
+    public async Task ApproveTicket_WhenNotificationFails_ApprovalAndAssignmentStillPersist()
     {
         await using var db = CreateDb();
-        var ticket = await db.Tickets.FindAsync(10);
-        ticket!.AssignedToUserId = 5;
-        ticket.Status = TicketStatus.InProgress;
-        await db.SaveChangesAsync();
-
-        var ticketService = new TicketService(db, new SqlTicketNumberGenerator(db));
-        var support = new CurrentUserContext(5, nameof(UserRole.SupportTeam), 1);
+        var assignmentService = new TicketAssignmentService(db);
+        var ticketService = new TicketService(
+            db,
+            new SequenceStubGenerator(),
+            assignmentService,
+            new FailingNotificationService());
         var engHead = new CurrentUserContext(3, nameof(UserRole.ReportingHead), 2);
-        var admin = new CurrentUserContext(4, nameof(UserRole.Admin), 1);
 
-        var resolved = await ticketService.ResolveTicketAsync(
+        var result = await ticketService.ReviewTicketAsync(
             10,
-            new ResolveTicketRequest { ResolutionNotes = "Installed community edition first." },
-            support);
-        Assert.True(resolved.Succeeded);
-        Assert.Equal("Resolved", resolved.Data!.Status);
-
-        // Reporting Head rejects the Resolved ticket -> must transition back to Reopened (not remain Resolved)
-        var rejected = await ticketService.ReviewTicketAsync(
-            10,
-            new ReviewTicketRequest { Decision = ReviewStatus.Rejected, Remarks = "Need Docker Desktop Pro license, not CE." },
+            new ReviewTicketRequest { Decision = ReviewStatus.Approved, Remarks = "Approved despite notification error." },
             engHead);
-        Assert.True(rejected.Succeeded);
-        Assert.Equal("Rejected", rejected.Data!.ReviewStatus);
-        Assert.Equal("Reopened", rejected.Data.Status);
-        Assert.Equal(1, rejected.Data.ReopenCount);
-        Assert.False(rejected.Data.AvailableActions.CanClose);
 
-        // Neither Support nor Admin can close a rejected/reopened ticket
-        var adminCloseRejected = await ticketService.CloseTicketAsync(10, new CloseTicketRequest(), admin);
-        Assert.False(adminCloseRejected.Succeeded);
+        Assert.True(result.Succeeded);
+        Assert.Equal("Approved", result.Data!.ReviewStatus);
+        Assert.Equal(5, result.Data.AssignedToUserId);
 
-        // Support fixes and re-resolves -> ReviewStatus resets to Pending for re-approval
-        var reResolved = await ticketService.ResolveTicketAsync(
-            10,
-            new ResolveTicketRequest { ResolutionNotes = "Applied Docker Desktop Pro license key." },
-            support);
-        Assert.True(reResolved.Succeeded);
-        Assert.Equal("Resolved", reResolved.Data!.Status);
-        Assert.Equal("Pending", reResolved.Data.ReviewStatus);
-
-        // Reporting Head approves and closes in one action
-        var approvedAndClosed = await ticketService.ReviewTicketAsync(
-            10,
-            new ReviewTicketRequest { Decision = ReviewStatus.Approved, Remarks = "Verified Pro license active.", CloseTicket = true },
-            engHead);
-        Assert.True(approvedAndClosed.Succeeded);
-        Assert.Equal("Approved", approvedAndClosed.Data!.ReviewStatus);
-        Assert.Equal("Closed", approvedAndClosed.Data.Status);
-
-        // Employee reopens closed ticket -> Support resolves again -> ReviewStatus must be Pending (not stale Approved)
-        var reopenedAfterClose = await ticketService.ReopenTicketAsync(
-            10,
-            new ReopenTicketRequest { Reason = "License expired after restart." },
-            new CurrentUserContext(1, nameof(UserRole.Employee), 2));
-        Assert.True(reopenedAfterClose.Succeeded);
-        Assert.Equal("Pending", reopenedAfterClose.Data!.ReviewStatus);
-
-        var reResolvedAfterClose = await ticketService.ResolveTicketAsync(
-            10,
-            new ResolveTicketRequest { ResolutionNotes = "Re-activated annual license key." },
-            support);
-        Assert.True(reResolvedAfterClose.Succeeded);
-        Assert.Equal("Resolved", reResolvedAfterClose.Data!.Status);
-        Assert.Equal("Pending", reResolvedAfterClose.Data.ReviewStatus);
-
-        var dashboardAfterReResolve = await new ReportingHeadService(db).GetDashboardAsync(engHead);
-        Assert.Equal(1, dashboardAfterReResolve.Data!.Summary.PendingReviewCount);
+        var persisted = await db.Tickets.AsNoTracking().FirstAsync(t => t.Id == 10);
+        Assert.Equal(ReviewStatus.Approved, persisted.ReviewStatus);
+        Assert.Equal(3, persisted.ReviewedByUserId);
+        Assert.Equal(5, persisted.AssignedToUserId);
+        Assert.True(await db.TicketAuditLogs.AnyAsync(a => a.TicketId == 10 && a.ActionType == AuditActionType.Reviewed));
     }
 }

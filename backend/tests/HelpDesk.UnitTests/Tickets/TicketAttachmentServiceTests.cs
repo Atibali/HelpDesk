@@ -39,7 +39,7 @@ public sealed class TicketAttachmentServiceTests : IDisposable
         );
         db.Departments.AddRange(
             new Department { Id = 1, Code = "IT", Name = "IT", IsActive = true },
-            new Department { Id = 2, Code = "ENG", Name = "Engineering", IsActive = true }
+            new Department { Id = 2, Code = "ENG", Name = "Engineering", IsActive = true, ReportingHeadId = 4 }
         );
         db.Users.AddRange(
             new User { Id = 1, EmployeeCode = "E1", FullName = "Owner Emp", Email = "owner@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.Employee, DepartmentId = 2, IsActive = true },
@@ -61,6 +61,7 @@ public sealed class TicketAttachmentServiceTests : IDisposable
             Category = TicketCategory.Network,
             Priority = TicketPriority.High,
             Status = TicketStatus.Assigned,
+            ReviewStatus = ReviewStatus.Approved,
             DepartmentId = 2,
             CreatedByUserId = 1,
             AssignedToUserId = 3
