@@ -74,8 +74,11 @@ describe('TicketDetailComponent approval workflow', () => {
   });
 
   it('renders approval information, history, and lets Reporting Head reject only with a valid reason', () => {
-    const approvedTicket = baseTicket({
+    const rejectedTicket = baseTicket({
+      status: 'Closed',
       reviewStatus: 'Rejected',
+      closedByName: 'Morgan Head',
+      closedAtUtc: '2026-12-16T06:30:00Z',
       reviewedByUserId: 3,
       reviewedByName: 'Morgan Head',
       reviewedAtUtc: '2026-12-16T06:30:00Z',
@@ -94,7 +97,7 @@ describe('TicketDetailComponent approval workflow', () => {
 
     const ticketServiceMock = {
       getTicketById: vi.fn(() => of({ success: true, message: 'ok', data: baseTicket() })),
-      reviewTicket: vi.fn(() => of({ success: true, message: 'Ticket request rejected.', data: approvedTicket })),
+      reviewTicket: vi.fn(() => of({ success: true, message: 'Ticket request rejected and closed.', data: rejectedTicket })),
       getAttachments: vi.fn(() => of({ success: true, message: 'ok', data: [] }))
     };
 
@@ -140,5 +143,7 @@ describe('TicketDetailComponent approval workflow', () => {
       remarks: 'Existing laptop already has 32GB allocated.'
     });
     expect(host.textContent).toContain('Existing laptop already has 32GB allocated.');
+    expect(host.textContent).toContain('Rejected & closed by Morgan Head');
+    expect(host.textContent).toContain('Not assigned (rejected)');
   });
 });

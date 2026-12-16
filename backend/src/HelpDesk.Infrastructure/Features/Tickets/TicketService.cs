@@ -622,10 +622,17 @@ public sealed class TicketService(
         }
         else
         {
+            var previousStatus = ticket.Status;
+            ticket.Status = TicketStatus.Closed;
+            ticket.ClosedByUserId = actor.Id;
+            ticket.ClosedAtUtc = now;
             ticket.AssignedToUserId = null;
             ticket.AssignedAtUtc = null;
             ticket.IsQueuedForAssignment = false;
             ticket.QueuedAtUtc = null;
+
+            AddAudit(ticket, actor, AuditActionType.Closed, "Status",
+                previousStatus.ToString(), nameof(TicketStatus.Closed), auditNote, now);
         }
 
         try
@@ -658,7 +665,7 @@ public sealed class TicketService(
             cancellationToken);
 
         var message = request.Decision == ReviewStatus.Rejected
-            ? "Ticket request rejected."
+            ? "Ticket request rejected and closed."
             : (ticket.AssignedToUserId.HasValue
                 ? "Ticket approved and assigned to support."
                 : (ticket.IsQueuedForAssignment

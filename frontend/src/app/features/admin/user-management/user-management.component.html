@@ -138,22 +138,17 @@
         </div>
 
         @if (pagedUsers(); as pageData) {
-          <footer class="pagination-bar">
-            <div>Showing {{ (pageData.page - 1) * pageData.pageSize + 1 }}–{{ pageData.page * pageData.pageSize > pageData.totalCount ? pageData.totalCount : pageData.page * pageData.pageSize }} of {{ pageData.totalCount }} user(s)</div>
-            <div class="page-controls">
-              <label>
-                <span>Per page</span>
-                <select [(ngModel)]="pageSize" (change)="onPageSizeChange()">
-                  <option [ngValue]="10">10</option>
-                  <option [ngValue]="20">20</option>
-                  <option [ngValue]="50">50</option>
-                </select>
-              </label>
-              <button type="button" class="btn-secondary" [disabled]="!pageData.hasPreviousPage" (click)="goToPage(pageData.page - 1)">Previous</button>
-              <span>Page {{ pageData.page }} of {{ pageData.totalPages || 1 }}</span>
-              <button type="button" class="btn-secondary" [disabled]="!pageData.hasNextPage" (click)="goToPage(pageData.page + 1)">Next</button>
-            </div>
-          </footer>
+          <app-pagination
+            [page]="pageData.page"
+            [pageSize]="pageData.pageSize"
+            [totalCount]="pageData.totalCount"
+            [totalPagesInput]="pageData.totalPages"
+            [hasPreviousPage]="pageData.hasPreviousPage"
+            [hasNextPage]="pageData.hasNextPage"
+            itemLabel="user(s)"
+            (pageChange)="goToPage($event)"
+            (pageSizeChange)="onPageSizeChange($event)"
+          />
         }
       }
     </section>

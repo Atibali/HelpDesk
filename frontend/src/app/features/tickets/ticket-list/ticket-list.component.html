@@ -143,6 +143,9 @@
                   ) {
                     <div class="primary-cell">{{ ticket.resolvedByName }}</div>
                     <span class="assign-pill assigned">Resolved by</span>
+                  } @else if (ticket.reviewStatus === 'Rejected' && ticket.reviewedByName) {
+                    <div class="primary-cell">{{ ticket.reviewedByName }}</div>
+                    <span class="assign-pill rejected">Rejected by</span>
                   } @else if (ticket.assignedToName) {
                     <div class="primary-cell">{{ ticket.assignedToName }}</div>
                     <span class="assign-pill assigned">{{ ticket.assignmentState || 'Assigned' }}</span>
@@ -163,44 +166,17 @@
       </div>
 
       @if (pagedResult(); as pageData) {
-        <footer class="pagination-bar">
-          <div class="page-summary">
-            Showing {{ rangeStart() }}–{{ rangeEnd() }} of {{ pageData.totalCount }} ticket(s)
-          </div>
-
-          <div class="page-controls">
-            <label class="page-size">
-              <span>Per page</span>
-              <select [(ngModel)]="pageSize" (change)="onPageSizeChange()">
-                <option [ngValue]="10">10</option>
-                <option [ngValue]="20">20</option>
-                <option [ngValue]="50">50</option>
-              </select>
-            </label>
-
-            <button
-              type="button"
-              class="btn-secondary"
-              [disabled]="!pageData.hasPreviousPage"
-              (click)="goToPage(page - 1)"
-            >
-              Previous
-            </button>
-
-            <span class="page-indicator">
-              Page {{ pageData.page }} of {{ pageData.totalPages || 1 }}
-            </span>
-
-            <button
-              type="button"
-              class="btn-secondary"
-              [disabled]="!pageData.hasNextPage"
-              (click)="goToPage(page + 1)"
-            >
-              Next
-            </button>
-          </div>
-        </footer>
+        <app-pagination
+          [page]="pageData.page"
+          [pageSize]="pageData.pageSize"
+          [totalCount]="pageData.totalCount"
+          [totalPagesInput]="pageData.totalPages"
+          [hasPreviousPage]="pageData.hasPreviousPage"
+          [hasNextPage]="pageData.hasNextPage"
+          itemLabel="ticket(s)"
+          (pageChange)="goToPage($event)"
+          (pageSizeChange)="onPageSizeChange($event)"
+        />
       }
     }
   </section>

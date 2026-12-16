@@ -222,7 +222,7 @@ public sealed class ReportingHeadServiceTests
     }
 
     [Fact]
-    public async Task RejectTicket_StoresReasonNotifiesEmployeePreventsAssignmentAndAllowsNewRequest()
+    public async Task RejectTicket_ClosesTicketStoresReasonNotifiesEmployeePreventsAssignmentAndAllowsNewRequest()
     {
         await using var db = CreateDb();
         var spyAssign = new SpyAssignmentService(new TicketAssignmentService(db));
@@ -237,16 +237,42 @@ public sealed class ReportingHeadServiceTests
 
         Assert.True(rejected.Succeeded);
         Assert.Equal("Rejected", rejected.Data!.ReviewStatus);
-        Assert.Equal("Open", rejected.Data.Status);
+        Assert.Equal("Closed", rejected.Data.Status);
+        Assert.Equal("Eng Head", rejected.Data.ClosedByName);
+        Assert.NotNull(rejected.Data.ClosedAtUtc);
+        Assert.Equal("Eng Head", rejected.Data.ReviewedByName);
         Assert.Null(rejected.Data.AssignedToUserId);
         Assert.False(rejected.Data.IsQueuedForAssignment);
         Assert.Equal("Superseded by team license pool.", rejected.Data.ReviewRemarks);
+        Assert.False(rejected.Data.AvailableActions.CanReopen);
+        Assert.False(rejected.Data.AvailableActions.CanClose);
+        Assert.False(rejected.Data.AvailableActions.CanComment);
+        Assert.False(rejected.Data.AvailableActions.CanUpdateDetails);
         Assert.Equal(0, spyAssign.TryAssignCallCount);
+        Assert.True(await db.TicketAuditLogs.AnyAsync(a => a.TicketId == 10 && a.ActionType == AuditActionType.Reviewed));
+        Assert.True(await db.TicketAuditLogs.AnyAsync(a =>
+            a.TicketId == 10 &&
+            a.ActionType == AuditActionType.Closed &&
+            a.OldValue == nameof(TicketStatus.Open) &&
+            a.NewValue == nameof(TicketStatus.Closed)));
         Assert.True(await db.Notifications.AnyAsync(n =>
             n.RecipientUserId == 1 &&
             n.TicketId == 10 &&
             n.EventType == NotificationEventType.TicketReviewed &&
             n.Message.Contains("Superseded by team license pool.")));
+
+        var listResult = await ticketService.GetTicketsAsync(new TicketFilterQuery(), employee);
+        Assert.True(listResult.Succeeded);
+        var listed = Assert.Single(listResult.Data!.Items);
+        Assert.Equal("Closed", listed.Status);
+        Assert.Equal("Rejected", listed.ReviewStatus);
+        Assert.Equal("Eng Head", listed.ReviewedByName);
+
+        var reopenBlocked = await ticketService.ReopenTicketAsync(
+            10,
+            new ReopenTicketRequest { Reason = "Trying to reopen rejected ticket." },
+            employee);
+        Assert.False(reopenBlocked.Succeeded);
 
         // Duplicate rejection blocked
         var dupReject = await ticketService.ReviewTicketAsync(

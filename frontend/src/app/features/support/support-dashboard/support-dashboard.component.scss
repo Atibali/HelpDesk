@@ -236,49 +236,6 @@
   flex-wrap: wrap;
 }
 
-.pagination-bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-  padding: 0.8rem 1rem;
-  border-top: 1px solid #e2e8f0;
-  color: #475569;
-  font-size: 0.82rem;
-}
-
-.range-text {
-  white-space: nowrap;
-}
-
-.page-controls {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.page-size {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-
-  select {
-    min-height: 36px;
-    padding: 0.35rem 0.55rem;
-    border: 1px solid #cbd5e1;
-    border-radius: 7px;
-    background: #ffffff;
-    color: #334155;
-  }
-}
-
-.page-indicator {
-  white-space: nowrap;
-  font-weight: 600;
-}
-
 .filter-tabs {
   display: flex;
   gap: 0.35rem;

@@ -13,11 +13,12 @@ import {
 } from '../../../core/models/ticket.model';
 import { AuthService } from '../../../core/services/auth.service';
 import { TicketService } from '../../../core/services/ticket.service';
+import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
 
 @Component({
   selector: 'app-ticket-list',
   standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe],
+  imports: [FormsModule, RouterLink, DatePipe, PaginationComponent],
   templateUrl: './ticket-list.component.html',
   styleUrl: './ticket-list.component.scss'
 })
@@ -83,21 +84,6 @@ export class TicketListComponent implements OnInit {
   protected pageSize = 10;
 
   protected readonly tickets = computed(() => this.pagedResult()?.items ?? []);
-  protected readonly rangeStart = computed(() => {
-    const res = this.pagedResult();
-    if (!res || res.totalCount === 0) {
-      return 0;
-    }
-    return (res.page - 1) * res.pageSize + 1;
-  });
-
-  protected readonly rangeEnd = computed(() => {
-    const res = this.pagedResult();
-    if (!res || res.totalCount === 0) {
-      return 0;
-    }
-    return Math.min(res.page * res.pageSize, res.totalCount);
-  });
 
   ngOnInit(): void {
     this.loadTickets();
@@ -164,7 +150,10 @@ export class TicketListComponent implements OnInit {
     this.loadTickets();
   }
 
-  protected onPageSizeChange(): void {
+  protected onPageSizeChange(nextSize?: number): void {
+    if (nextSize !== undefined) {
+      this.pageSize = nextSize;
+    }
     this.page = 1;
     this.loadTickets();
   }

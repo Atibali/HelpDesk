@@ -6,13 +6,14 @@ import { RouterLink } from '@angular/router';
 import { SupportAssignedTicket, SupportDashboard } from '../../../core/models/support.model';
 import { SupportService } from '../../../core/services/support.service';
 import { TicketService } from '../../../core/services/ticket.service';
+import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
 
 type StatusFilter = 'Active' | 'All' | 'Assigned' | 'InProgress' | 'Reopened' | 'Resolved' | 'Closed';
 
 @Component({
   selector: 'app-support-dashboard',
   standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe],
+  imports: [FormsModule, RouterLink, DatePipe, PaginationComponent],
   templateUrl: './support-dashboard.component.html',
   styleUrl: './support-dashboard.component.scss'
 })
@@ -104,7 +105,10 @@ export class SupportDashboardComponent implements OnInit {
     this.loadDashboard();
   }
 
-  protected onPageSizeChange(): void {
+  protected onPageSizeChange(nextSize?: number): void {
+    if (nextSize !== undefined) {
+      this.pageSize = nextSize;
+    }
     this.page = 1;
     this.loadDashboard();
   }

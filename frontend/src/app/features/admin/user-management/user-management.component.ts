@@ -11,6 +11,7 @@ import {
 } from '../../../core/models/user-management.model';
 import { AuthService } from '../../../core/services/auth.service';
 import { UserManagementService } from '../../../core/services/user-management.service';
+import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
 
 const SUPPORT_ROLE_ID = 2;
 const REPORTING_HEAD_ROLE_ID = 3;
@@ -18,7 +19,7 @@ const REPORTING_HEAD_ROLE_ID = 3;
 @Component({
   selector: 'app-user-management',
   standalone: true,
-  imports: [ReactiveFormsModule, FormsModule, DatePipe],
+  imports: [ReactiveFormsModule, FormsModule, DatePipe, PaginationComponent],
   templateUrl: './user-management.component.html',
   styleUrl: './user-management.component.scss'
 })
@@ -151,7 +152,10 @@ export class UserManagementComponent implements OnInit {
     this.applyFilters();
   }
 
-  protected onPageSizeChange(): void {
+  protected onPageSizeChange(nextSize?: number): void {
+    if (nextSize !== undefined) {
+      this.pageSize = nextSize;
+    }
     this.page = 1;
     this.applyFilters();
   }

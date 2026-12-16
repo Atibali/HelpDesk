@@ -3,11 +3,12 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { NotificationItem } from '../../core/models/notification.model';
 import { NotificationService } from '../../core/services/notification.service';
+import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
 
 @Component({
   selector: 'app-notifications',
   standalone: true,
-  imports: [DatePipe],
+  imports: [DatePipe, PaginationComponent],
   template: `
     <div class="notifications-page">
       <header class="page-header">
@@ -94,24 +95,18 @@ import { NotificationService } from '../../core/services/notification.service';
               </li>
             }
           </ul>
-          <footer class="pagination-bar">
-            <div class="range-text">
-              Showing {{ (page() - 1) * pageSize() + 1 }}–{{ page() * pageSize() > totalCount() ? totalCount() : page() * pageSize() }} of {{ totalCount() }} notification(s)
-            </div>
-            <div class="page-controls">
-              <label class="page-size">
-                <span>Per page</span>
-                <select [value]="pageSize()" (change)="onPageSizeChange($event)" aria-label="Notifications per page">
-                  <option value="10">10</option>
-                  <option value="20">20</option>
-                  <option value="50">50</option>
-                </select>
-              </label>
-              <button type="button" class="btn-secondary" [disabled]="!hasPreviousPage() || loading()" (click)="goToPage(page() - 1)">Previous</button>
-              <span class="page-indicator">Page {{ page() }} of {{ totalPages() || 1 }}</span>
-              <button type="button" class="btn-secondary" [disabled]="!hasNextPage() || loading()" (click)="goToPage(page() + 1)">Next</button>
-            </div>
-          </footer>
+          <app-pagination
+            [page]="page()"
+            [pageSize]="pageSize()"
+            [totalCount]="totalCount()"
+            [totalPagesInput]="totalPages()"
+            [hasPreviousPage]="hasPreviousPage()"
+            [hasNextPage]="hasNextPage()"
+            [disabled]="loading()"
+            itemLabel="notification(s)"
+            (pageChange)="goToPage($event)"
+            (pageSizeChange)="onPageSizeSelected($event)"
+          />
         }
       </section>
     </div>
@@ -136,18 +131,6 @@ import { NotificationService } from '../../core/services/notification.service';
     .tab-btn.active { background: #4f46e5; border-color: #4f46e5; color: #fff; }
     .panel-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
     .state-box { padding: 2.25rem; text-align: center; color: #64748b; }
-    .pagination-bar {
-      display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;
-      padding: 0.8rem 1rem; border-top: 1px solid #e2e8f0; color: #475569; font-size: 0.82rem;
-    }
-    .range-text { white-space: nowrap; }
-    .page-controls { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-    .page-size { display: flex; align-items: center; gap: 0.4rem; }
-    .page-size select {
-      min-height: 36px; padding: 0.35rem 0.55rem; border: 1px solid #cbd5e1; border-radius: 7px;
-      background: #fff; color: #334155;
-    }
-    .page-indicator { white-space: nowrap; font-weight: 600; }
     .notif-list { list-style: none; margin: 0; padding: 0; }
     .notif-item {
       display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem;
@@ -256,9 +239,8 @@ export class NotificationsComponent implements OnInit {
     this.reload();
   }
 
-  protected onPageSizeChange(event: Event): void {
-    const select = event.target as HTMLSelectElement;
-    this.pageSize.set(Number(select.value));
+  protected onPageSizeSelected(nextSize: number): void {
+    this.pageSize.set(nextSize);
     this.page.set(1);
     this.reload();
   }

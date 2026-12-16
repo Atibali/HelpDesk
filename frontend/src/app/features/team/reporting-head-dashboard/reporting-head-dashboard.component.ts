@@ -11,13 +11,14 @@ import { AuthService } from '../../../core/services/auth.service';
 import { ReportingHeadService } from '../../../core/services/reporting-head.service';
 import { TicketService } from '../../../core/services/ticket.service';
 import { UserManagementService } from '../../../core/services/user-management.service';
+import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
 
 type ReviewTab = 'Pending' | 'All' | 'Approved' | 'Rejected';
 
 @Component({
   selector: 'app-reporting-head-dashboard',
   standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe],
+  imports: [FormsModule, RouterLink, DatePipe, PaginationComponent],
   templateUrl: './reporting-head-dashboard.component.html',
   styleUrl: './reporting-head-dashboard.component.scss'
 })
@@ -101,7 +102,10 @@ export class ReportingHeadDashboardComponent implements OnInit {
     this.page = page;
   }
 
-  protected onReviewPageSizeChange(): void {
+  protected onReviewPageSizeChange(nextSize?: number): void {
+    if (nextSize !== undefined) {
+      this.pageSize = nextSize;
+    }
     this.page = 1;
   }
 

@@ -365,7 +365,11 @@
             <div>
               <dt>Assignment / Resolution</dt>
               <dd>
-                @if (
+                @if (t.reviewStatus === 'Rejected') {
+                  <span class="assign-pill" data-assign="rejected">
+                    Rejected &amp; closed{{ t.reviewedByName ? ' by ' + t.reviewedByName : '' }}
+                  </span>
+                } @else if (
                   !t.assignedToName &&
                   t.resolvedByName &&
                   (t.status === 'Resolved' || t.status === 'Closed')
@@ -390,6 +394,8 @@
                   }
                 } @else if (t.isQueuedForAssignment) {
                   Waiting in queue @if (t.queuePosition) { (Position #{{ t.queuePosition }}) }
+                } @else if (t.reviewStatus === 'Rejected') {
+                  Not assigned (rejected)
                 } @else if (
                   t.resolvedByName &&
                   (t.status === 'Resolved' || t.status === 'Closed')

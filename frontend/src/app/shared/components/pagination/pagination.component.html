@@ -1,0 +1,43 @@
+<footer class="pagination-bar">
+  <div class="page-summary">
+    Showing {{ rangeStart() }}–{{ rangeEnd() }} of {{ totalCount() }} {{ itemLabel() }}
+  </div>
+
+  <div class="page-controls">
+    <label class="page-size">
+      <span>Per page</span>
+      <select
+        [ngModel]="pageSize()"
+        (ngModelChange)="onPageSizeSelect($event)"
+        [disabled]="disabled()"
+        [attr.aria-label]="itemLabel() + ' per page'"
+      >
+        @for (option of pageSizeOptions(); track option) {
+          <option [ngValue]="option">{{ option }}</option>
+        }
+      </select>
+    </label>
+
+    <button
+      type="button"
+      class="btn-secondary"
+      [disabled]="disabled() || !canGoPrevious()"
+      (click)="goPrevious()"
+    >
+      Previous
+    </button>
+
+    <span class="page-indicator">
+      Page {{ page() }} of {{ totalPages() }}
+    </span>
+
+    <button
+      type="button"
+      class="btn-secondary"
+      [disabled]="disabled() || !canGoNext()"
+      (click)="goNext()"
+    >
+      Next
+    </button>
+  </div>
+</footer>

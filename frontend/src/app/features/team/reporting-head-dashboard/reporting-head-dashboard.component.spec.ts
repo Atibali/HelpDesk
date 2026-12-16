@@ -152,4 +152,44 @@ describe('ReportingHeadDashboardComponent', () => {
     expect(reportingHeadService.getDashboard).toHaveBeenCalledWith(undefined);
     expect(fixture.nativeElement.querySelector('a[routerLink="/team"]')?.textContent).toContain('Team Directory');
   });
+
+  it('shows Rejected by Reporting Head in Assigned To / Resolved By column for rejected tickets', () => {
+    userRole = 'ReportingHead';
+    reportingHeadService.getDashboard.mockReturnValueOnce(
+      of({
+        success: true,
+        message: 'Dashboard loaded.',
+        data: {
+          ...dashboardFor(2, false),
+          tickets: [
+            {
+              ...dashboardFor(2, false).tickets[0],
+              status: 'Closed',
+              reviewStatus: 'Rejected',
+              assignedToName: null,
+              resolvedByName: null,
+              reviewedByName: 'Morgan Head',
+              reviewRemarks: 'Not required',
+              canReview: false
+            }
+          ]
+        }
+      })
+    );
+
+    const fixture = TestBed.createComponent(ReportingHeadDashboardComponent);
+    fixture.detectChanges();
+
+    const buttons = fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>;
+    const rejectedTab = Array.from(buttons).find((button) => button.textContent?.includes('Rejected'));
+    rejectedTab?.click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('tbody tr td:nth-child(6)')?.textContent).toContain(
+      'Rejected by Morgan Head'
+    );
+    expect(fixture.nativeElement.querySelector('app-pagination .page-summary')?.textContent).toContain(
+      'Showing 1–1 of 1 ticket(s)'
+    );
+  });
 });

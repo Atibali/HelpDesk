@@ -12,11 +12,12 @@ import {
 import { TicketCategory } from '../../core/models/ticket.model';
 import { AuthService } from '../../core/services/auth.service';
 import { SupportService } from '../../core/services/support.service';
+import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
 
 @Component({
   selector: 'app-support-capacity',
   standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe],
+  imports: [FormsModule, RouterLink, DatePipe, PaginationComponent],
   templateUrl: './support-capacity.component.html',
   styleUrl: './support-capacity.component.scss'
 })
@@ -164,7 +165,10 @@ export class SupportCapacityComponent implements OnInit {
     this.loadData();
   }
 
-  protected onQueuedPageSizeChange(): void {
+  protected onQueuedPageSizeChange(nextSize?: number): void {
+    if (nextSize !== undefined) {
+      this.queuedPageSize = nextSize;
+    }
     this.queuedPage = 1;
     this.loadData();
   }
@@ -174,7 +178,10 @@ export class SupportCapacityComponent implements OnInit {
     this.loadData();
   }
 
-  protected onRecentLogsPageSizeChange(): void {
+  protected onRecentLogsPageSizeChange(nextSize?: number): void {
+    if (nextSize !== undefined) {
+      this.recentLogsPageSize = nextSize;
+    }
     this.recentLogsPage = 1;
     this.loadData();
   }

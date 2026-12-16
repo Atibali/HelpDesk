@@ -3,11 +3,12 @@ import { FormsModule } from '@angular/forms';
 import { PagedUsers, UserListItem } from '../../core/models/user-management.model';
 import { AuthService } from '../../core/services/auth.service';
 import { UserManagementService } from '../../core/services/user-management.service';
+import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
 
 @Component({
   selector: 'app-team-directory',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, PaginationComponent],
   template: `
     <div class="team-page">
       <header class="page-header">
@@ -70,24 +71,17 @@ import { UserManagementService } from '../../core/services/user-management.servi
             </table>
           </div>
           @if (pagedUsers(); as pageData) {
-            <footer class="pagination-bar">
-              <div class="range-text">
-                Showing {{ pageData.totalCount === 0 ? 0 : (pageData.page - 1) * pageData.pageSize + 1 }}–{{ pageData.page * pageData.pageSize > pageData.totalCount ? pageData.totalCount : pageData.page * pageData.pageSize }} of {{ pageData.totalCount }} member(s)
-              </div>
-              <div class="page-controls">
-                <label class="page-size">
-                  <span>Per page</span>
-                  <select [(ngModel)]="pageSize" (change)="onPageSizeChange()">
-                    <option [ngValue]="10">10</option>
-                    <option [ngValue]="20">20</option>
-                    <option [ngValue]="50">50</option>
-                  </select>
-                </label>
-                <button type="button" class="page-btn" [disabled]="!pageData.hasPreviousPage" (click)="goToPage(pageData.page - 1)">Previous</button>
-                <span class="page-indicator">Page {{ pageData.page }} of {{ pageData.totalPages || 1 }}</span>
-                <button type="button" class="page-btn" [disabled]="!pageData.hasNextPage" (click)="goToPage(pageData.page + 1)">Next</button>
-              </div>
-            </footer>
+            <app-pagination
+              [page]="pageData.page"
+              [pageSize]="pageData.pageSize"
+              [totalCount]="pageData.totalCount"
+              [totalPagesInput]="pageData.totalPages"
+              [hasPreviousPage]="pageData.hasPreviousPage"
+              [hasNextPage]="pageData.hasNextPage"
+              itemLabel="member(s)"
+              (pageChange)="goToPage($event)"
+              (pageSizeChange)="onPageSizeChange($event)"
+            />
           }
         }
       </section>
@@ -134,7 +128,7 @@ import { UserManagementService } from '../../core/services/user-management.servi
       font: inherit;
       font-size: 0.86rem;
     }
-    .search-btn, .reset-btn, .page-btn {
+    .search-btn, .reset-btn {
       min-height: 38px;
       border-radius: 8px;
       padding: 0.5rem 0.85rem;
@@ -145,33 +139,9 @@ import { UserManagementService } from '../../core/services/user-management.servi
     .search-btn { border: 1px solid #4f46e5; background: #4f46e5; color: #fff; }
     .reset-btn { border: 1px solid transparent; background: transparent; color: #64748b; }
     .reset-btn:hover { background: #e2e8f0; color: #0f172a; }
-    .pagination-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem 1rem;
-      padding: 0.85rem 1rem;
-      background: #f8fafc;
-      border-top: 1px solid #e2e8f0;
-      flex-wrap: wrap;
-    }
-    .range-text, .page-indicator { color: #64748b; font-size: 0.82rem; }
-    .page-controls { display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; }
-    .page-size { display: inline-flex; align-items: center; gap: 0.4rem; color: #475569; font-size: 0.82rem; }
-    .page-size select {
-      min-width: 58px;
-      padding: 0.36rem 0.45rem;
-      border: 1px solid #cbd5e1;
-      border-radius: 7px;
-      background: #fff;
-    }
-    .page-btn { border: 1px solid #cbd5e1; background: #fff; color: #334155; }
-    .page-btn:disabled { opacity: 0.5; cursor: not-allowed; }
     @media (max-width: 600px) {
       .toolbar { align-items: stretch; }
       .search-input { flex-basis: 100%; }
-      .pagination-bar { align-items: stretch; }
-      .page-controls { width: 100%; justify-content: space-between; }
     }
   `
 })
@@ -231,7 +201,10 @@ export class TeamDirectoryComponent implements OnInit {
     this.loadMembers();
   }
 
-  protected onPageSizeChange(): void {
+  protected onPageSizeChange(nextSize?: number): void {
+    if (nextSize !== undefined) {
+      this.pageSize = nextSize;
+    }
     this.page = 1;
     this.loadMembers();
   }
