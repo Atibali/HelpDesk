@@ -51,6 +51,9 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(AuthorizationPolicies.AdminOnly, policy =>
         policy.RequireRole(nameof(UserRole.Admin)));
 
+    options.AddPolicy(AuthorizationPolicies.ReportingHeadOnly, policy =>
+        policy.RequireRole(nameof(UserRole.ReportingHead)));
+
     options.AddPolicy(AuthorizationPolicies.ReportingHeadOrAdmin, policy =>
         policy.RequireRole(nameof(UserRole.ReportingHead), nameof(UserRole.Admin)));
 

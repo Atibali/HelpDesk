@@ -7,6 +7,7 @@ public sealed class TicketFilterQuery
 {
     public string? Search { get; set; }
     public TicketStatus? Status { get; set; }
+    public ReviewStatus? ReviewStatus { get; set; }
     public TicketCategory? Category { get; set; }
     public TicketPriority? Priority { get; set; }
     public int? DepartmentId { get; set; }
@@ -36,7 +37,11 @@ public sealed record TicketListItemDto(
     int CommentCount,
     DateTime CreatedAtUtc,
     DateTime? UpdatedAtUtc,
-    string? ResolvedByName);
+    string? ResolvedByName,
+    string? ReviewedByName = null,
+    DateTime? ReviewedAtUtc = null,
+    string? ReviewRemarks = null,
+    bool RequiresReportingHeadResolution = false);
 
 public sealed record TicketCommentDto(
     int Id,
@@ -45,6 +50,16 @@ public sealed record TicketCommentDto(
     string AuthorRole,
     string CommentText,
     bool IsInternalNote,
+    DateTime CreatedAtUtc);
+
+public sealed record TicketApprovalHistoryItemDto(
+    long Id,
+    string ActionType,
+    string ActorName,
+    string? ActorRole,
+    string? OldValue,
+    string? NewValue,
+    string? Remarks,
     DateTime CreatedAtUtc);
 
 public sealed record TicketDetailDto(
@@ -84,4 +99,9 @@ public sealed record TicketDetailDto(
     TicketAvailableActionsDto AvailableActions,
     IReadOnlyList<TicketAttachmentDto> Attachments,
     IReadOnlyList<TicketCommentDto> Comments,
-    IReadOnlyList<AssignmentLogItemDto> AssignmentLogs);
+    IReadOnlyList<AssignmentLogItemDto> AssignmentLogs,
+    int? ReviewedByUserId = null,
+    int? ReportingHeadId = null,
+    string? ReportingHeadName = null,
+    bool RequiresReportingHeadResolution = false,
+    IReadOnlyList<TicketApprovalHistoryItemDto>? ApprovalHistory = null);

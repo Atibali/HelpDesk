@@ -604,3 +604,24 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261216070143_AddTicketApprovalScopeIndex'
+)
+BEGIN
+    CREATE INDEX [IX_Tickets_DepartmentId_ReviewStatus_Status] ON [Tickets] ([DepartmentId], [ReviewStatus], [Status]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261216070143_AddTicketApprovalScopeIndex'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261216070143_AddTicketApprovalScopeIndex', N'10.0.15');
+END;
+
+COMMIT;
+GO
+

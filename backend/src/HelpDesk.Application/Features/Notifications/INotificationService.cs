@@ -1,4 +1,5 @@
 using HelpDesk.Application.Common.Models;
+using HelpDesk.Domain.Enums;
 
 namespace HelpDesk.Application.Features.Notifications;
 
@@ -18,5 +19,15 @@ public interface INotificationService
 
     Task<ServiceResult<NotificationSummaryDto>> MarkAllAsReadAsync(
         int userId,
+        CancellationToken cancellationToken = default);
+
+    Task SendTicketNotificationsAsync(
+        int ticketId,
+        IEnumerable<int?> recipientIds,
+        int excludeUserId,
+        NotificationEventType eventType,
+        string title,
+        string message,
+        DateTime whenUtc,
         CancellationToken cancellationToken = default);
 }

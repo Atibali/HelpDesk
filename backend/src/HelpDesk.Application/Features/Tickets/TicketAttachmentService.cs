@@ -27,6 +27,7 @@ public sealed class TicketAttachmentService(
     {
         var ticket = await dbContext.Tickets
             .AsNoTracking()
+            .Include(t => t.Department)
             .FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
 
         if (ticket is null)
@@ -71,6 +72,7 @@ public sealed class TicketAttachmentService(
         }
 
         var ticket = await dbContext.Tickets
+            .Include(t => t.Department)
             .FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
 
         if (ticket is null)
@@ -85,10 +87,12 @@ public sealed class TicketAttachmentService(
                 ServiceErrorType.Forbidden);
         }
 
-        if (ticket.Status == TicketStatus.Closed)
+        if (ticket.Status == TicketStatus.Closed || ticket.ReviewStatus == ReviewStatus.Rejected)
         {
             return ServiceResult<IReadOnlyList<TicketAttachmentDto>>.Fail(
-                "Attachments cannot be added to a closed ticket.");
+                ticket.ReviewStatus == ReviewStatus.Rejected
+                    ? "Attachments cannot be added to a rejected ticket."
+                    : "Attachments cannot be added to a closed ticket.");
         }
 
         var uploader = await dbContext.Users
@@ -214,6 +218,7 @@ public sealed class TicketAttachmentService(
         var attachment = await dbContext.TicketAttachments
             .AsNoTracking()
             .Include(a => a.Ticket)
+                .ThenInclude(t => t.Department)
             .FirstOrDefaultAsync(a => a.Id == attachmentId && a.TicketId == ticketId, cancellationToken);
 
         if (attachment is null)
@@ -248,6 +253,7 @@ public sealed class TicketAttachmentService(
     {
         var attachment = await dbContext.TicketAttachments
             .Include(a => a.Ticket)
+                .ThenInclude(t => t.Department)
             .FirstOrDefaultAsync(a => a.Id == attachmentId && a.TicketId == ticketId, cancellationToken);
 
         if (attachment is null)
@@ -262,9 +268,12 @@ public sealed class TicketAttachmentService(
                 ServiceErrorType.Forbidden);
         }
 
-        if (attachment.Ticket.Status == TicketStatus.Closed)
+        if (attachment.Ticket.Status == TicketStatus.Closed || attachment.Ticket.ReviewStatus == ReviewStatus.Rejected)
         {
-            return ServiceResult<object?>.Fail("Attachments cannot be removed from a closed ticket.");
+            return ServiceResult<object?>.Fail(
+                attachment.Ticket.ReviewStatus == ReviewStatus.Rejected
+                    ? "Attachments cannot be removed from a rejected ticket."
+                    : "Attachments cannot be removed from a closed ticket.");
         }
 
         var user = await dbContext.Users
@@ -309,7 +318,7 @@ public sealed class TicketAttachmentService(
 
         if (actor.IsReportingHead)
         {
-            return actor.DepartmentId.HasValue && ticket.DepartmentId == actor.DepartmentId.Value;
+            return ticket.Department?.ReportingHeadId == actor.UserId;
         }
 
         if (string.Equals(actor.Role, nameof(UserRole.SupportTeam), StringComparison.OrdinalIgnoreCase))

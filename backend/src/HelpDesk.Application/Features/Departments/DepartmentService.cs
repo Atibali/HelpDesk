@@ -21,9 +21,9 @@ public sealed class DepartmentService(IHelpDeskDbContext dbContext) : IDepartmen
         {
             query = query.Where(d => d.IsActive);
 
-            if (actor.IsReportingHead && actor.DepartmentId.HasValue)
+            if (actor.IsReportingHead)
             {
-                query = query.Where(d => d.Id == actor.DepartmentId.Value);
+                query = query.Where(d => d.ReportingHeadId == actor.UserId);
             }
         }
 

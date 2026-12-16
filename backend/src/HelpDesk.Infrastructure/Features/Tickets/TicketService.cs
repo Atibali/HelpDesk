@@ -1,17 +1,21 @@
 using HelpDesk.Application.Common.Interfaces;
 using HelpDesk.Application.Common.Models;
+using HelpDesk.Application.Features.Notifications;
 using HelpDesk.Application.Features.Support;
 using HelpDesk.Application.Features.Tickets;
 using HelpDesk.Domain.Entities;
 using HelpDesk.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace HelpDesk.Infrastructure.Features.Tickets;
 
 public sealed class TicketService(
     IHelpDeskDbContext dbContext,
     ITicketNumberGenerator numberGenerator,
-    ITicketAssignmentService? assignmentService = null) : ITicketService
+    ITicketAssignmentService? assignmentService = null,
+    INotificationService? notificationService = null,
+    ILogger<TicketService>? logger = null) : ITicketService
 {
     public async Task<ServiceResult<CreateTicketResponse>> CreateTicketAsync(
         CreateTicketRequest request,
@@ -40,6 +44,7 @@ public sealed class TicketService(
 
         var employee = await dbContext.Users
             .Include(u => u.Department)
+                .ThenInclude(d => d!.ReportingHead)
             .Include(u => u.Role)
             .FirstOrDefaultAsync(u => u.Id == currentUser.UserId, cancellationToken);
 
@@ -51,6 +56,11 @@ public sealed class TicketService(
 
         if (!employee.Department.IsActive)
             return ServiceResult<CreateTicketResponse>.Fail("Your department is inactive. Please contact the administrator.");
+
+        var reportingHead = employee.Department.ReportingHead;
+        var hasAvailableHead = reportingHead is not null &&
+                               reportingHead.IsActive &&
+                               reportingHead.RoleId == (int)UserRole.ReportingHead;
 
         var nowUtc = DateTime.UtcNow;
         var ticketNumber = await numberGenerator.NextTicketNumberAsync(nowUtc, cancellationToken);
@@ -66,6 +76,7 @@ public sealed class TicketService(
             ReviewStatus = ReviewStatus.Pending,
             DepartmentId = employee.DepartmentId.Value,
             CreatedByUserId = employee.Id,
+            IsQueuedForAssignment = false,
             ReopenCount = 0,
             CreatedAtUtc = nowUtc
         };
@@ -79,39 +90,48 @@ public sealed class TicketService(
             ActorName = employee.FullName,
             ActorRole = employee.Role.Name,
             ActionType = AuditActionType.Created,
-            Notes = "Ticket created by employee.",
+            Notes = hasAvailableHead
+                ? "Ticket created by employee and submitted to Reporting Head for approval."
+                : "Ticket created by employee. Pending Reporting Head approval; department has no active Reporting Head assigned (flagged for administrator resolution).",
             CreatedAtUtc = nowUtc
         });
 
-        AddNotifications(
-            ticket,
-            [employee.Department.ReportingHeadId],
-            employee.Id,
-            NotificationEventType.TicketCreated,
-            $"New ticket {ticket.TicketNumber}",
-            $"{employee.FullName} raised \"{ticket.Title}\" ({ticket.Priority} priority).",
-            nowUtc);
-
-        if (assignmentService is not null)
-        {
-            await assignmentService.TryAssignTicketAsync(ticket, cancellationToken: cancellationToken);
-        }
-
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        string? assignedToName = null;
-        if (ticket.AssignedToUserId.HasValue)
+        if (hasAvailableHead)
         {
-            assignedToName = await dbContext.Users
+            await DispatchNotificationsSafelyAsync(
+                ticket.Id,
+                [reportingHead!.Id],
+                employee.Id,
+                NotificationEventType.TicketCreated,
+                $"Approval required: {ticket.TicketNumber}",
+                $"{employee.FullName} raised \"{ticket.Title}\" ({ticket.Priority} priority) and is awaiting your approval.",
+                nowUtc,
+                cancellationToken);
+        }
+        else
+        {
+            var adminIds = await dbContext.Users
                 .AsNoTracking()
-                .Where(u => u.Id == ticket.AssignedToUserId.Value)
-                .Select(u => u.FullName)
-                .FirstOrDefaultAsync(cancellationToken);
+                .Where(u => u.IsActive && u.RoleId == (int)UserRole.Admin)
+                .Select(u => (int?)u.Id)
+                .ToListAsync(cancellationToken);
+
+            await DispatchNotificationsSafelyAsync(
+                ticket.Id,
+                adminIds,
+                employee.Id,
+                NotificationEventType.TicketCreated,
+                $"{ticket.TicketNumber} needs Reporting Head assignment",
+                $"{employee.FullName} in {employee.Department.Name} raised \"{ticket.Title}\", but no active Reporting Head is assigned to review it.",
+                nowUtc,
+                cancellationToken);
         }
 
-        var assignmentState = ticket.AssignedToUserId.HasValue
-            ? "Assigned"
-            : (ticket.IsQueuedForAssignment ? "Queued" : "Unassigned");
+        var responseMessage = hasAvailableHead
+            ? "Ticket submitted for Reporting Head approval."
+            : "Ticket created and held in Pending Approval. An administrator has been notified to assign a Reporting Head.";
 
         return ServiceResult<CreateTicketResponse>.Ok(
             new CreateTicketResponse(
@@ -122,9 +142,11 @@ public sealed class TicketService(
                 ticket.Priority.ToString(),
                 ticket.Status.ToString(),
                 ticket.CreatedAtUtc,
-                assignmentState,
-                assignedToName),
-            "Ticket created successfully.");
+                "Unassigned",
+                null,
+                ticket.ReviewStatus.ToString(),
+                !hasAvailableHead),
+            responseMessage);
     }
 
     public async Task<ServiceResult<PagedResult<TicketListItemDto>>> GetTicketsAsync(
@@ -146,6 +168,9 @@ public sealed class TicketService(
 
         if (filter.Status.HasValue)
             query = query.Where(t => t.Status == filter.Status.Value);
+
+        if (filter.ReviewStatus.HasValue)
+            query = query.Where(t => t.ReviewStatus == filter.ReviewStatus.Value);
 
         if (filter.Category.HasValue)
             query = query.Where(t => t.Category == filter.Category.Value);
@@ -189,7 +214,14 @@ public sealed class TicketService(
                 t.Comments.Count(c => viewer.RoleId != (int)UserRole.Employee || !c.IsInternalNote),
                 t.CreatedAtUtc,
                 t.UpdatedAtUtc,
-                t.ResolvedByUser != null ? t.ResolvedByUser.FullName : null))
+                t.ResolvedByUser != null ? t.ResolvedByUser.FullName : null,
+                t.ReviewedByUser != null ? t.ReviewedByUser.FullName : null,
+                t.ReviewedAtUtc,
+                t.ReviewRemarks,
+                t.ReviewStatus == ReviewStatus.Pending &&
+                (t.Department.ReportingHead == null ||
+                 !t.Department.ReportingHead.IsActive ||
+                 t.Department.ReportingHead.RoleId != (int)UserRole.ReportingHead)))
             .ToListAsync(cancellationToken);
 
         return ServiceResult<PagedResult<TicketListItemDto>>.Ok(
@@ -312,7 +344,13 @@ public sealed class TicketService(
         if (!CanManageWorkStatus(ticket!, actor!))
             return ServiceResult<TicketDetailDto>.Fail("Only assigned support members or administrators can update work status.", ServiceErrorType.Forbidden);
 
-        if (!TicketWorkflowRules.CanTransition(ticket!.Status, request.TargetStatus))
+        if (ticket!.ReviewStatus == ReviewStatus.Pending)
+            return ServiceResult<TicketDetailDto>.Fail("Ticket must be approved by the Reporting Head before support work can begin.");
+
+        if (ticket.ReviewStatus == ReviewStatus.Rejected)
+            return ServiceResult<TicketDetailDto>.Fail("Rejected tickets cannot be worked on.");
+
+        if (!TicketWorkflowRules.CanTransition(ticket.Status, request.TargetStatus))
             return ServiceResult<TicketDetailDto>.Fail($"Cannot transition ticket from {ticket.Status} to {request.TargetStatus}.");
 
         var now = DateTime.UtcNow;
@@ -356,7 +394,13 @@ public sealed class TicketService(
         if (!CanManageWorkStatus(ticket!, actor!))
             return ServiceResult<TicketDetailDto>.Fail("Only assigned support members or administrators can resolve tickets.", ServiceErrorType.Forbidden);
 
-        if (!TicketWorkflowRules.CanTransition(ticket!.Status, TicketStatus.Resolved))
+        if (ticket!.ReviewStatus == ReviewStatus.Pending)
+            return ServiceResult<TicketDetailDto>.Fail("Ticket must be approved by the Reporting Head before it can be resolved.");
+
+        if (ticket.ReviewStatus == ReviewStatus.Rejected)
+            return ServiceResult<TicketDetailDto>.Fail("Rejected tickets cannot be resolved.");
+
+        if (!TicketWorkflowRules.CanTransition(ticket.Status, TicketStatus.Resolved))
             return ServiceResult<TicketDetailDto>.Fail($"Cannot resolve a ticket in {ticket.Status} status.");
 
         var now = DateTime.UtcNow;
@@ -368,31 +412,18 @@ public sealed class TicketService(
         ticket.ResolvedAtUtc = now;
         ticket.IsQueuedForAssignment = false;
         ticket.QueuedAtUtc = null;
-        if (ticket.ReviewStatus != ReviewStatus.NotRequired)
-        {
-            ticket.ReviewStatus = ReviewStatus.Pending;
-            ticket.ReviewedByUserId = null;
-            ticket.ReviewedAtUtc = null;
-            ticket.ReviewRemarks = null;
-        }
         ticket.UpdatedAtUtc = now;
 
         AddAudit(ticket, actor, AuditActionType.Resolved, "Status",
             oldStatus.ToString(), nameof(TicketStatus.Resolved), notes, now);
 
-        var headId = await dbContext.Departments
-            .AsNoTracking()
-            .Where(d => d.Id == ticket.DepartmentId)
-            .Select(d => d.ReportingHeadId)
-            .FirstOrDefaultAsync(cancellationToken);
-
         AddNotifications(
             ticket,
-            [ticket.CreatedByUserId, headId],
+            [ticket.CreatedByUserId, ticket.Department.ReportingHeadId],
             actor.Id,
             NotificationEventType.TicketResolved,
             $"{ticket.TicketNumber} resolved",
-            $"Ticket \"{ticket.Title}\" was marked Resolved by {actor.FullName} and is ready for review.",
+            $"Ticket \"{ticket.Title}\" was marked Resolved by {actor.FullName}.",
             now);
 
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -424,11 +455,12 @@ public sealed class TicketService(
 
         if (!TicketWorkflowRules.CanTransition(ticket!.Status, TicketStatus.Reopened))
         {
-            var msg = ticket.Status == TicketStatus.Resolved
-                ? "Only closed tickets can be reopened. Reject the review to return a resolved ticket to support."
-                : $"Cannot reopen a ticket in {ticket.Status} status.";
+            var msg = $"Cannot reopen a ticket in {ticket.Status} status.";
             return ServiceResult<TicketDetailDto>.Fail(msg);
         }
+
+        if (ticket.ReviewStatus == ReviewStatus.Rejected)
+            return ServiceResult<TicketDetailDto>.Fail("Rejected tickets cannot be reopened. Please submit a new request.");
 
         var now = DateTime.UtcNow;
         var oldStatus = ticket.Status;
@@ -438,13 +470,6 @@ public sealed class TicketService(
         ticket.ReopenCount += 1;
         ticket.ClosedByUserId = null;
         ticket.ClosedAtUtc = null;
-        if (ticket.ReviewStatus != ReviewStatus.NotRequired)
-        {
-            ticket.ReviewStatus = ReviewStatus.Pending;
-            ticket.ReviewedByUserId = null;
-            ticket.ReviewedAtUtc = null;
-            ticket.ReviewRemarks = null;
-        }
         ticket.UpdatedAtUtc = now;
 
         dbContext.TicketComments.Add(new TicketComment
@@ -493,16 +518,16 @@ public sealed class TicketService(
             return error;
 
         if (!CanCloseTicket(ticket!, actor!))
-            return ServiceResult<TicketDetailDto>.Fail("Support team members cannot close tickets. Only the Reporting Head, Administrator, or ticket creator may close an approved resolved ticket.", ServiceErrorType.Forbidden);
+            return ServiceResult<TicketDetailDto>.Fail("Support team members cannot close tickets. Only the Reporting Head, Administrator, or ticket creator may close a resolved ticket.", ServiceErrorType.Forbidden);
 
         if (!TicketWorkflowRules.CanTransition(ticket!.Status, TicketStatus.Closed))
             return ServiceResult<TicketDetailDto>.Fail($"Cannot close a ticket in {ticket.Status} status. Tickets must be Resolved before closing.");
 
         if (ticket.ReviewStatus == ReviewStatus.Rejected)
-            return ServiceResult<TicketDetailDto>.Fail("Rejected tickets cannot be closed. They must be re-resolved and approved first.");
+            return ServiceResult<TicketDetailDto>.Fail("Rejected tickets cannot be closed.");
 
         if (ticket.ReviewStatus == ReviewStatus.Pending)
-            return ServiceResult<TicketDetailDto>.Fail("Ticket must be approved by a Reporting Head or Administrator before closing.");
+            return ServiceResult<TicketDetailDto>.Fail("Ticket must be approved by the Reporting Head before it can be worked on and closed.");
 
         var now = DateTime.UtcNow;
         var oldStatus = ticket.Status;
@@ -544,27 +569,30 @@ public sealed class TicketService(
         CancellationToken cancellationToken = default)
     {
         if (request.Decision is not (ReviewStatus.Approved or ReviewStatus.Rejected))
-            return ServiceResult<TicketDetailDto>.Fail("Review decision must be Approved or Rejected.");
+            return ServiceResult<TicketDetailDto>.Fail("Approval decision must be Approved or Rejected.");
 
         var remarks = request.Remarks?.Trim();
         if (request.Decision == ReviewStatus.Rejected && (string.IsNullOrWhiteSpace(remarks) || remarks.Length < 5))
-            return ServiceResult<TicketDetailDto>.Fail("Please provide review remarks (at least 5 characters) when rejecting a ticket.");
+            return ServiceResult<TicketDetailDto>.Fail("A rejection reason of at least 5 characters is required.");
 
         var (actor, ticket, error) = await LoadTicketForActionAsync(ticketId, currentUser, cancellationToken);
         if (error is not null)
             return error;
 
         if (!CanReviewTicket(ticket!, actor!))
-            return ServiceResult<TicketDetailDto>.Fail("Only the department Reporting Head or an Administrator can review this ticket.", ServiceErrorType.Forbidden);
+            return ServiceResult<TicketDetailDto>.Fail("Only the department's assigned Reporting Head can approve or reject this ticket.", ServiceErrorType.Forbidden);
 
-        if (ticket!.Status != TicketStatus.Resolved)
-            return ServiceResult<TicketDetailDto>.Fail("Only resolved tickets can be reviewed. Wait until support resolves this ticket.");
+        if (ticket!.ReviewStatus == ReviewStatus.Approved)
+            return ServiceResult<TicketDetailDto>.Fail("This ticket has already been approved.", ServiceErrorType.Conflict);
 
-        if (request.Decision == ReviewStatus.Rejected && request.CloseTicket)
-            return ServiceResult<TicketDetailDto>.Fail("A rejected ticket cannot be closed.");
+        if (ticket.ReviewStatus == ReviewStatus.Rejected)
+            return ServiceResult<TicketDetailDto>.Fail("This ticket has already been rejected and cannot be reviewed again.", ServiceErrorType.Conflict);
 
-        if (request.CloseTicket && ticket.Status != TicketStatus.Resolved)
-            return ServiceResult<TicketDetailDto>.Fail("Only resolved tickets can be closed on approval.");
+        if (ticket.ReviewStatus != ReviewStatus.Pending)
+            return ServiceResult<TicketDetailDto>.Fail("This ticket is not awaiting Reporting Head approval.");
+
+        if (ticket.Status != TicketStatus.Open)
+            return ServiceResult<TicketDetailDto>.Fail("Only open tickets awaiting approval can be approved or rejected.");
 
         var now = DateTime.UtcNow;
         var previousReview = ticket.ReviewStatus;
@@ -576,83 +604,66 @@ public sealed class TicketService(
         ticket.UpdatedAtUtc = now;
 
         var auditNote = string.IsNullOrWhiteSpace(remarks)
-            ? $"Ticket marked as {request.Decision} by {actor.FullName}."
+            ? $"Ticket {request.Decision.ToString().ToLowerInvariant()} by Reporting Head {actor.FullName}."
             : remarks;
 
         AddAudit(ticket, actor, AuditActionType.Reviewed, "ReviewStatus",
             previousReview.ToString(), request.Decision.ToString(), auditNote, now);
 
-        var freedCapacity = false;
-
-        if (request.Decision == ReviewStatus.Rejected && ticket.Status == TicketStatus.Resolved)
+        if (request.Decision == ReviewStatus.Approved)
         {
-            ticket.Status = TicketStatus.Reopened;
-            ticket.ReopenedAtUtc = now;
-            ticket.ReopenCount += 1;
-            ticket.ClosedByUserId = null;
-            ticket.ClosedAtUtc = null;
-
-            dbContext.TicketComments.Add(new TicketComment
+            if (assignmentService is not null &&
+                !ticket.AssignedToUserId.HasValue &&
+                !ticket.IsQueuedForAssignment &&
+                ticket.Status == TicketStatus.Open)
             {
-                TicketId = ticket.Id,
-                AuthorUserId = actor.Id,
-                CommentText = $"Review Rejected: {remarks}",
-                IsInternalNote = false,
-                CreatedAtUtc = now
-            });
-
-            AddAudit(ticket, actor, AuditActionType.Reopened, "Status",
-                nameof(TicketStatus.Resolved), nameof(TicketStatus.Reopened),
-                $"Returned to support after review rejection: {remarks}", now);
-
-            if (assignmentService is not null && !await CanRetainAssigneeAsync(ticket, cancellationToken))
-            {
-                await assignmentService.TryAssignTicketAsync(
-                    ticket,
-                    previousAssignedUserId: ticket.AssignedToUserId,
-                    isReassignment: ticket.AssignedToUserId.HasValue,
-                    cancellationToken: cancellationToken);
+                await assignmentService.TryAssignTicketAsync(ticket, cancellationToken: cancellationToken);
             }
         }
-        else if (request.Decision == ReviewStatus.Approved && request.CloseTicket)
+        else
         {
-            ticket.Status = TicketStatus.Closed;
-            ticket.ClosedByUserId = actor.Id;
-            ticket.ClosedAtUtc = now;
+            ticket.AssignedToUserId = null;
+            ticket.AssignedAtUtc = null;
             ticket.IsQueuedForAssignment = false;
             ticket.QueuedAtUtc = null;
-            freedCapacity = ticket.AssignedToUserId.HasValue;
-
-            AddAudit(ticket, actor, AuditActionType.Closed, "Status",
-                nameof(TicketStatus.Resolved), nameof(TicketStatus.Closed),
-                string.IsNullOrWhiteSpace(remarks) ? "Approved and closed by reviewer." : remarks, now);
         }
 
-        var reviewBody = request.Decision == ReviewStatus.Rejected
-            ? $"Review rejected for \"{ticket.Title}\": {remarks}"
-            : (request.CloseTicket
-                ? $"Ticket \"{ticket.Title}\" was approved and closed by {actor.FullName}."
-                : $"Ticket \"{ticket.Title}\" was approved by {actor.FullName} and is ready to close.");
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return ServiceResult<TicketDetailDto>.Fail(
+                "This ticket was already reviewed or modified concurrently. Please refresh and check the latest status.",
+                ServiceErrorType.Conflict);
+        }
 
-        AddNotifications(
-            ticket,
-            [ticket.CreatedByUserId, ticket.AssignedToUserId],
+        var notifTitle = request.Decision == ReviewStatus.Approved
+            ? $"{ticket.TicketNumber} approved"
+            : $"{ticket.TicketNumber} rejected";
+
+        var notifBody = request.Decision == ReviewStatus.Approved
+            ? $"Your request \"{ticket.Title}\" was approved by {actor.FullName} and is now eligible for support assignment."
+            : $"Your request \"{ticket.Title}\" was rejected by {actor.FullName}. Reason: {remarks}";
+
+        await DispatchNotificationsSafelyAsync(
+            ticket.Id,
+            [ticket.CreatedByUserId],
             actor.Id,
             NotificationEventType.TicketReviewed,
-            $"{ticket.TicketNumber} review {request.Decision.ToString().ToLowerInvariant()}",
-            reviewBody,
-            now);
-
-        await dbContext.SaveChangesAsync(cancellationToken);
-
-        if (freedCapacity && assignmentService is not null)
-        {
-            await assignmentService.ProcessWaitingQueueAsync(cancellationToken);
-        }
+            notifTitle,
+            notifBody,
+            now,
+            cancellationToken);
 
         var message = request.Decision == ReviewStatus.Rejected
-            ? "Ticket review rejected and returned to support."
-            : (request.CloseTicket ? "Ticket approved and closed." : "Ticket approved.");
+            ? "Ticket request rejected."
+            : (ticket.AssignedToUserId.HasValue
+                ? "Ticket approved and assigned to support."
+                : (ticket.IsQueuedForAssignment
+                    ? "Ticket approved and queued for support assignment."
+                    : "Ticket approved and eligible for support assignment."));
 
         return await ReloadDetailResultAsync(ticket.Id, actor, message, cancellationToken);
     }
@@ -671,15 +682,20 @@ public sealed class TicketService(
         if (actor is null)
             return ServiceResult<TicketCommentDto>.Fail("Authenticated user account is inactive or not found.", ServiceErrorType.Forbidden);
 
-        var ticket = await dbContext.Tickets.FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
+        var ticket = await dbContext.Tickets
+            .Include(t => t.Department)
+            .FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
         if (ticket is null)
             return ServiceResult<TicketCommentDto>.Fail("Ticket not found.", ServiceErrorType.NotFound);
 
         if (!CanViewTicket(ticket, actor))
             return ServiceResult<TicketCommentDto>.Fail("You do not have permission to comment on this ticket.", ServiceErrorType.Forbidden);
 
-        if (ticket.Status == TicketStatus.Closed)
-            return ServiceResult<TicketCommentDto>.Fail("Comments cannot be added to a closed ticket.");
+        if (ticket.Status == TicketStatus.Closed || ticket.ReviewStatus == ReviewStatus.Rejected)
+            return ServiceResult<TicketCommentDto>.Fail(
+                ticket.ReviewStatus == ReviewStatus.Rejected
+                    ? "Comments cannot be added to a rejected ticket."
+                    : "Comments cannot be added to a closed ticket.");
 
         var isInternal = request.IsInternalNote && actor.RoleId != (int)UserRole.Employee;
         var now = DateTime.UtcNow;
@@ -734,7 +750,10 @@ public sealed class TicketService(
         if (actor is null)
             return (null, null, ServiceResult<TicketDetailDto>.Fail("Authenticated user account is inactive or not found.", ServiceErrorType.Forbidden));
 
-        var ticket = await dbContext.Tickets.FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
+        var ticket = await dbContext.Tickets
+            .Include(t => t.Department)
+                .ThenInclude(d => d.ReportingHead)
+            .FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
         if (ticket is null)
             return (actor, null, ServiceResult<TicketDetailDto>.Fail("Ticket not found.", ServiceErrorType.NotFound));
 
@@ -814,6 +833,7 @@ public sealed class TicketService(
 
         return query
             .Include(t => t.Department)
+                .ThenInclude(d => d.ReportingHead)
             .Include(t => t.CreatedByUser)
             .Include(t => t.AssignedToUser)
             .Include(t => t.ResolvedByUser)
@@ -823,34 +843,43 @@ public sealed class TicketService(
             .Include(t => t.Comments).ThenInclude(c => c.AuthorUser).ThenInclude(u => u.Role)
             .Include(t => t.AssignmentLogs).ThenInclude(l => l.AssignedToUser)
             .Include(t => t.AssignmentLogs).ThenInclude(l => l.PreviousAssignedToUser)
+            .Include(t => t.AuditLogs)
             .FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
     }
 
     private static TicketDetailDto MapToDetailDto(Ticket ticket, User viewer, int? queuePosition = null)
     {
         var isEmployee = viewer.RoleId == (int)UserRole.Employee;
-        var isNotClosed = ticket.Status != TicketStatus.Closed;
+        var isEditableState = ticket.Status != TicketStatus.Closed && ticket.ReviewStatus != ReviewStatus.Rejected;
 
-        var canUploadAttachments = isNotClosed && (
+        var canUploadAttachments = isEditableState && (
             viewer.RoleId == (int)UserRole.Admin ||
             (isEmployee && ticket.CreatedByUserId == viewer.Id) ||
             (viewer.RoleId == (int)UserRole.SupportTeam && ticket.AssignedToUserId == viewer.Id));
 
-        var canDeleteAttachments = isNotClosed && (
+        var canDeleteAttachments = isEditableState && (
             viewer.RoleId == (int)UserRole.Admin ||
             ticket.Attachments.Any(a => a.UploadedByUserId == viewer.Id));
 
         var actions = new TicketAvailableActionsDto(
             CanUpdateDetails: CanEditTicket(ticket, viewer),
-            CanStartWork: CanManageWorkStatus(ticket, viewer) && TicketWorkflowRules.CanTransition(ticket.Status, TicketStatus.InProgress),
-            CanResolve: CanManageWorkStatus(ticket, viewer) && TicketWorkflowRules.CanTransition(ticket.Status, TicketStatus.Resolved),
-            CanReopen: CanReopenTicket(ticket, viewer) && TicketWorkflowRules.CanTransition(ticket.Status, TicketStatus.Reopened),
+            CanStartWork: ticket.ReviewStatus is ReviewStatus.Approved or ReviewStatus.NotRequired &&
+                          CanManageWorkStatus(ticket, viewer) &&
+                          TicketWorkflowRules.CanTransition(ticket.Status, TicketStatus.InProgress),
+            CanResolve: ticket.ReviewStatus is ReviewStatus.Approved or ReviewStatus.NotRequired &&
+                        CanManageWorkStatus(ticket, viewer) &&
+                        TicketWorkflowRules.CanTransition(ticket.Status, TicketStatus.Resolved),
+            CanReopen: ticket.ReviewStatus != ReviewStatus.Rejected &&
+                       CanReopenTicket(ticket, viewer) &&
+                       TicketWorkflowRules.CanTransition(ticket.Status, TicketStatus.Reopened),
             CanClose: CanCloseTicket(ticket, viewer) &&
                       TicketWorkflowRules.CanTransition(ticket.Status, TicketStatus.Closed) &&
                       ticket.ReviewStatus is ReviewStatus.Approved or ReviewStatus.NotRequired,
-            CanComment: isNotClosed && CanViewTicket(ticket, viewer),
-            CanPostInternalNote: isNotClosed && viewer.RoleId != (int)UserRole.Employee,
-            CanReview: ticket.Status == TicketStatus.Resolved && CanReviewTicket(ticket, viewer));
+            CanComment: isEditableState && CanViewTicket(ticket, viewer),
+            CanPostInternalNote: isEditableState && viewer.RoleId != (int)UserRole.Employee,
+            CanReview: ticket.ReviewStatus == ReviewStatus.Pending &&
+                       ticket.Status == TicketStatus.Open &&
+                       CanReviewTicket(ticket, viewer));
 
         var attachments = ticket.Attachments
             .OrderByDescending(a => a.CreatedAtUtc)
@@ -881,6 +910,25 @@ public sealed class TicketService(
                 l.SupportWorkloadAtTime,
                 l.CreatedAtUtc))
             .ToList();
+
+        var approvalHistory = ticket.AuditLogs
+            .Where(a => !a.IsRestricted && a.ActionType is AuditActionType.Created or AuditActionType.Reviewed)
+            .OrderBy(a => a.CreatedAtUtc)
+            .ThenBy(a => a.Id)
+            .Select(a => new TicketApprovalHistoryItemDto(
+                a.Id,
+                a.ActionType.ToString(),
+                a.ActorName,
+                a.ActorRole,
+                a.OldValue,
+                a.NewValue,
+                a.Notes,
+                a.CreatedAtUtc))
+            .ToList();
+
+        var hasActiveHead = ticket.Department.ReportingHead is not null &&
+                            ticket.Department.ReportingHead.IsActive &&
+                            ticket.Department.ReportingHead.RoleId == (int)UserRole.ReportingHead;
 
         return new TicketDetailDto(
             ticket.Id,
@@ -919,7 +967,12 @@ public sealed class TicketService(
             actions,
             attachments,
             comments,
-            assignmentLogs);
+            assignmentLogs,
+            ticket.ReviewedByUserId,
+            ticket.Department.ReportingHeadId,
+            ticket.Department.ReportingHead?.FullName,
+            ticket.ReviewStatus == ReviewStatus.Pending && !hasActiveHead,
+            approvalHistory);
     }
 
     private void AddAudit(
@@ -977,15 +1030,75 @@ public sealed class TicketService(
         }
     }
 
+    private async Task DispatchNotificationsSafelyAsync(
+        int ticketId,
+        IEnumerable<int?> recipientIds,
+        int excludeUserId,
+        NotificationEventType eventType,
+        string title,
+        string message,
+        DateTime whenUtc,
+        CancellationToken cancellationToken)
+    {
+        var ids = recipientIds.ToList();
+        if (ids.Count == 0)
+            return;
+
+        try
+        {
+            if (notificationService is not null)
+            {
+                await notificationService.SendTicketNotificationsAsync(
+                    ticketId,
+                    ids,
+                    excludeUserId,
+                    eventType,
+                    title,
+                    message,
+                    whenUtc,
+                    cancellationToken);
+                return;
+            }
+
+            var seen = new HashSet<int>();
+            var created = new List<Notification>();
+            foreach (var id in ids)
+            {
+                if (!id.HasValue || id.Value == excludeUserId || !seen.Add(id.Value))
+                    continue;
+
+                created.Add(new Notification
+                {
+                    RecipientUserId = id.Value,
+                    TicketId = ticketId,
+                    EventType = eventType,
+                    Title = title,
+                    Message = message,
+                    CreatedAtUtc = whenUtc
+                });
+            }
+
+            if (created.Count > 0)
+            {
+                dbContext.Notifications.AddRange(created);
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger?.LogWarning(ex, "Failed to dispatch {EventType} notification for ticket {TicketId}.", eventType, ticketId);
+        }
+    }
+
     private static IQueryable<Ticket> ApplyVisibilityScope(IQueryable<Ticket> query, User viewer)
     {
         return viewer.RoleId switch
         {
             (int)UserRole.Admin => query,
-            (int)UserRole.ReportingHead => viewer.DepartmentId.HasValue
-                ? query.Where(t => t.DepartmentId == viewer.DepartmentId.Value)
-                : query.Where(_ => false),
-            (int)UserRole.SupportTeam => query.Where(t => t.AssignedToUserId == viewer.Id),
+            (int)UserRole.ReportingHead => query.Where(t => t.Department.ReportingHeadId == viewer.Id),
+            (int)UserRole.SupportTeam => query.Where(t =>
+                t.AssignedToUserId == viewer.Id &&
+                (t.ReviewStatus == ReviewStatus.Approved || t.ReviewStatus == ReviewStatus.NotRequired)),
             _ => query.Where(t => t.CreatedByUserId == viewer.Id)
         };
     }
@@ -995,15 +1108,16 @@ public sealed class TicketService(
         return viewer.RoleId switch
         {
             (int)UserRole.Admin => true,
-            (int)UserRole.ReportingHead => viewer.DepartmentId.HasValue && ticket.DepartmentId == viewer.DepartmentId.Value,
-            (int)UserRole.SupportTeam => ticket.AssignedToUserId == viewer.Id,
+            (int)UserRole.ReportingHead => ticket.Department?.ReportingHeadId == viewer.Id,
+            (int)UserRole.SupportTeam => ticket.AssignedToUserId == viewer.Id &&
+                                         ticket.ReviewStatus is ReviewStatus.Approved or ReviewStatus.NotRequired,
             _ => ticket.CreatedByUserId == viewer.Id
         };
     }
 
     private static bool CanEditTicket(Ticket ticket, User actor)
     {
-        if (ticket.Status == TicketStatus.Closed)
+        if (ticket.Status == TicketStatus.Closed || ticket.ReviewStatus == ReviewStatus.Rejected)
             return false;
 
         if (actor.RoleId == (int)UserRole.Admin)
@@ -1029,7 +1143,7 @@ public sealed class TicketService(
     {
         return actor.RoleId == (int)UserRole.Admin ||
                (actor.RoleId == (int)UserRole.Employee && ticket.CreatedByUserId == actor.Id) ||
-               (actor.RoleId == (int)UserRole.ReportingHead && actor.DepartmentId == ticket.DepartmentId);
+               (actor.RoleId == (int)UserRole.ReportingHead && ticket.Department?.ReportingHeadId == actor.Id);
     }
 
     private static bool CanCloseTicket(Ticket ticket, User actor)
@@ -1040,7 +1154,7 @@ public sealed class TicketService(
         if (actor.RoleId == (int)UserRole.Employee && ticket.CreatedByUserId == actor.Id)
             return true;
 
-        if (actor.RoleId == (int)UserRole.ReportingHead && actor.DepartmentId == ticket.DepartmentId)
+        if (actor.RoleId == (int)UserRole.ReportingHead && ticket.Department?.ReportingHeadId == actor.Id)
             return true;
 
         return false;
@@ -1048,10 +1162,8 @@ public sealed class TicketService(
 
     private static bool CanReviewTicket(Ticket ticket, User actor)
     {
-        return actor.RoleId == (int)UserRole.Admin ||
-               (actor.RoleId == (int)UserRole.ReportingHead &&
-                actor.DepartmentId.HasValue &&
-                actor.DepartmentId.Value == ticket.DepartmentId);
+        return actor.RoleId == (int)UserRole.ReportingHead &&
+               ticket.Department?.ReportingHeadId == actor.Id;
     }
 
     private static IQueryable<Ticket> ApplySorting(IQueryable<Ticket> query, string? sortBy, string? sortDir)

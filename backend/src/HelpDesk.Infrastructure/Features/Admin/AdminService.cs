@@ -29,6 +29,19 @@ public sealed partial class AdminService(
             })
             .ToListAsync(cancellationToken);
 
+        var departments = await dbContext.Departments
+            .AsNoTracking()
+            .Include(d => d.ReportingHead)
+            .OrderBy(d => d.Name)
+            .ToListAsync(cancellationToken);
+
+        var activeHeadDeptIds = departments
+            .Where(d => d.ReportingHead is not null &&
+                        d.ReportingHead.IsActive &&
+                        d.ReportingHead.RoleId == (int)UserRole.ReportingHead)
+            .Select(d => d.Id)
+            .ToHashSet();
+
         var ticketStats = new AdminTicketStatsDto(
             TotalTickets: tickets.Count,
             OpenCount: tickets.Count(t => t.Status == TicketStatus.Open),
@@ -38,21 +51,19 @@ public sealed partial class AdminService(
             ClosedCount: tickets.Count(t => t.Status == TicketStatus.Closed),
             ReopenedCount: tickets.Count(t => t.Status == TicketStatus.Reopened),
             QueuedCount: tickets.Count(t => t.IsQueuedForAssignment && t.Status != TicketStatus.Closed),
-            PendingReviewCount: tickets.Count(t => t.ReviewStatus == ReviewStatus.Pending && t.Status == TicketStatus.Resolved),
+            PendingReviewCount: tickets.Count(t => t.ReviewStatus == ReviewStatus.Pending && t.Status == TicketStatus.Open),
             ApprovedCount: tickets.Count(t => t.ReviewStatus == ReviewStatus.Approved),
             RejectedCount: tickets.Count(t => t.ReviewStatus == ReviewStatus.Rejected),
-            CriticalActiveCount: tickets.Count(t => t.Priority == TicketPriority.Critical && t.Status is not (TicketStatus.Resolved or TicketStatus.Closed)),
-            HighActiveCount: tickets.Count(t => t.Priority == TicketPriority.High && t.Status is not (TicketStatus.Resolved or TicketStatus.Closed)));
+            CriticalActiveCount: tickets.Count(t => t.Priority == TicketPriority.Critical && t.ReviewStatus != ReviewStatus.Rejected && t.Status is not (TicketStatus.Resolved or TicketStatus.Closed)),
+            HighActiveCount: tickets.Count(t => t.Priority == TicketPriority.High && t.ReviewStatus != ReviewStatus.Rejected && t.Status is not (TicketStatus.Resolved or TicketStatus.Closed)),
+            UnassignedHeadPendingCount: tickets.Count(t =>
+                t.ReviewStatus == ReviewStatus.Pending &&
+                t.Status == TicketStatus.Open &&
+                !activeHeadDeptIds.Contains(t.DepartmentId)));
 
         var users = await dbContext.Users
             .AsNoTracking()
             .Select(u => new { u.IsActive, u.RoleId, u.DepartmentId })
-            .ToListAsync(cancellationToken);
-
-        var departments = await dbContext.Departments
-            .AsNoTracking()
-            .Include(d => d.ReportingHead)
-            .OrderBy(d => d.Name)
             .ToListAsync(cancellationToken);
 
         var userStats = new AdminUserStatsDto(
@@ -74,9 +85,10 @@ public sealed partial class AdminService(
                 ReportingHeadName: d.ReportingHead?.FullName,
                 MemberCount: users.Count(u => u.DepartmentId == d.Id && u.IsActive),
                 TotalTickets: deptTickets.Count,
-                ActiveTickets: deptTickets.Count(t => t.Status is not (TicketStatus.Resolved or TicketStatus.Closed)),
-                PendingReviewTickets: deptTickets.Count(t => t.ReviewStatus == ReviewStatus.Pending && t.Status == TicketStatus.Resolved),
-                ClosedTickets: deptTickets.Count(t => t.Status == TicketStatus.Closed));
+                ActiveTickets: deptTickets.Count(t => t.ReviewStatus != ReviewStatus.Rejected && t.Status is not (TicketStatus.Resolved or TicketStatus.Closed)),
+                PendingReviewTickets: deptTickets.Count(t => t.ReviewStatus == ReviewStatus.Pending && t.Status == TicketStatus.Open),
+                ClosedTickets: deptTickets.Count(t => t.Status == TicketStatus.Closed),
+                HasActiveReportingHead: activeHeadDeptIds.Contains(d.Id));
         }).ToList();
 
         var supportOverview = await supportService.GetOverviewAsync(cancellationToken);

@@ -9,4 +9,6 @@ public sealed record CreateTicketResponse(
     string Status,
     DateTime CreatedAtUtc,
     string AssignmentState = "Unassigned",
-    string? AssignedToName = null);
+    string? AssignedToName = null,
+    string ReviewStatus = "Pending",
+    bool RequiresReportingHeadResolution = false);

@@ -14,12 +14,12 @@ public sealed class ReportingHeadService(IHelpDeskDbContext dbContext) : IReport
         int? departmentId = null,
         CancellationToken cancellationToken = default)
     {
-        var (department, error) = await ResolveTargetDepartmentAsync(currentUser, departmentId, cancellationToken);
+        var (actor, department, error) = await ResolveTargetDepartmentAsync(currentUser, departmentId, cancellationToken);
         if (error is not null)
             return ServiceResult<ReportingHeadDashboardDto>.Fail(error.Message, error.ErrorType);
 
         var deptId = department!.Id;
-        var allTickets = await LoadDepartmentTicketsAsync(deptId, cancellationToken);
+        var allTickets = await LoadDepartmentTicketsAsync(department, actor!, cancellationToken);
 
         var teamUsers = await dbContext.Users
             .AsNoTracking()
@@ -35,7 +35,9 @@ public sealed class ReportingHeadService(IHelpDeskDbContext dbContext) : IReport
                 g => g.Key,
                 g => (
                     Submitted: g.Count(),
-                    Active: g.Count(t => t.Status is not (nameof(TicketStatus.Resolved) or nameof(TicketStatus.Closed)))
+                    Active: g.Count(t =>
+                        t.ReviewStatus != nameof(ReviewStatus.Rejected) &&
+                        t.Status is not (nameof(TicketStatus.Resolved) or nameof(TicketStatus.Closed)))
                 ));
 
         var teamMembers = teamUsers
@@ -59,10 +61,10 @@ public sealed class ReportingHeadService(IHelpDeskDbContext dbContext) : IReport
             DepartmentCode: department.Code,
             DepartmentName: department.Name,
             TotalTickets: allTickets.Count,
-            PendingReviewCount: allTickets.Count(t => t.ReviewStatus == nameof(ReviewStatus.Pending) && t.Status == nameof(TicketStatus.Resolved)),
+            PendingReviewCount: allTickets.Count(t => t.ReviewStatus == nameof(ReviewStatus.Pending) && t.Status == nameof(TicketStatus.Open)),
             ApprovedCount: allTickets.Count(t => t.ReviewStatus == nameof(ReviewStatus.Approved)),
             RejectedCount: allTickets.Count(t => t.ReviewStatus == nameof(ReviewStatus.Rejected)),
-            OpenOrAssignedCount: allTickets.Count(t => t.Status is nameof(TicketStatus.Open) or nameof(TicketStatus.Assigned)),
+            OpenOrAssignedCount: allTickets.Count(t => t.ReviewStatus != nameof(ReviewStatus.Rejected) && t.Status is nameof(TicketStatus.Open) or nameof(TicketStatus.Assigned)),
             InProgressCount: allTickets.Count(t => t.Status == nameof(TicketStatus.InProgress)),
             ResolvedCount: allTickets.Count(t => t.Status == nameof(TicketStatus.Resolved)),
             ClosedCount: allTickets.Count(t => t.Status == nameof(TicketStatus.Closed)),
@@ -83,11 +85,11 @@ public sealed class ReportingHeadService(IHelpDeskDbContext dbContext) : IReport
         int pageSize = 10,
         CancellationToken cancellationToken = default)
     {
-        var (department, error) = await ResolveTargetDepartmentAsync(currentUser, departmentId, cancellationToken);
+        var (actor, department, error) = await ResolveTargetDepartmentAsync(currentUser, departmentId, cancellationToken);
         if (error is not null)
             return ServiceResult<PagedResult<ReportingHeadTicketDto>>.Fail(error.Message, error.ErrorType);
 
-        var tickets = await LoadDepartmentTicketsAsync(department!.Id, cancellationToken, reviewStatus, status, search);
+        var tickets = await LoadDepartmentTicketsAsync(department!, actor!, cancellationToken, reviewStatus, status, search);
         page = page < 1 ? 1 : page;
         pageSize = pageSize is >= 1 and <= 100 ? pageSize : 10;
         var totalCount = tickets.Count;
@@ -96,7 +98,7 @@ public sealed class ReportingHeadService(IHelpDeskDbContext dbContext) : IReport
             new PagedResult<ReportingHeadTicketDto>(items, totalCount, page, pageSize));
     }
 
-    private async Task<(Department? Department, ServiceResult<object>? Error)> ResolveTargetDepartmentAsync(
+    private async Task<(User? Actor, Department? Department, ServiceResult<object>? Error)> ResolveTargetDepartmentAsync(
         CurrentUserContext currentUser,
         int? requestedDepartmentId,
         CancellationToken cancellationToken)
@@ -106,59 +108,82 @@ public sealed class ReportingHeadService(IHelpDeskDbContext dbContext) : IReport
             .FirstOrDefaultAsync(u => u.Id == currentUser.UserId, cancellationToken);
 
         if (actor is null || !actor.IsActive)
-            return (null, ServiceResult<object>.Fail("Authenticated user account is inactive or not found.", ServiceErrorType.Forbidden));
+            return (null, null, ServiceResult<object>.Fail("Authenticated user account is inactive or not found.", ServiceErrorType.Forbidden));
 
         if (actor.RoleId != (int)UserRole.ReportingHead && actor.RoleId != (int)UserRole.Admin)
-            return (null, ServiceResult<object>.Fail("Only Reporting Heads or Administrators can access department review views.", ServiceErrorType.Forbidden));
+            return (actor, null, ServiceResult<object>.Fail("Only Reporting Heads or Administrators can access department review views.", ServiceErrorType.Forbidden));
 
-        int targetDeptId;
+        Department? department;
         if (actor.RoleId == (int)UserRole.ReportingHead)
         {
-            if (!actor.DepartmentId.HasValue)
-                return (null, ServiceResult<object>.Fail("Your Reporting Head account is not assigned to a department.", ServiceErrorType.Forbidden));
+            if (requestedDepartmentId.HasValue)
+            {
+                department = await dbContext.Departments
+                    .AsNoTracking()
+                    .Include(d => d.ReportingHead)
+                    .FirstOrDefaultAsync(d => d.Id == requestedDepartmentId.Value, cancellationToken);
 
-            if (requestedDepartmentId.HasValue && requestedDepartmentId.Value != actor.DepartmentId.Value)
-                return (null, ServiceResult<object>.Fail("You can only view tickets and members in your own department.", ServiceErrorType.Forbidden));
+                if (department is null)
+                    return (actor, null, ServiceResult<object>.Fail("Department not found.", ServiceErrorType.NotFound));
 
+                if (department.ReportingHeadId != actor.Id)
+                    return (actor, null, ServiceResult<object>.Fail("You can only view tickets and members in departments where you are the assigned Reporting Head.", ServiceErrorType.Forbidden));
+
+                return (actor, department, null);
+            }
+
+            department = await dbContext.Departments
+                .AsNoTracking()
+                .Include(d => d.ReportingHead)
+                .Where(d => d.ReportingHeadId == actor.Id)
+                .OrderByDescending(d => d.IsActive)
+                .ThenByDescending(d => actor.DepartmentId.HasValue && d.Id == actor.DepartmentId.Value)
+                .ThenBy(d => d.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (department is null)
+                return (actor, null, ServiceResult<object>.Fail("Your Reporting Head account is not assigned as the Reporting Head of any department.", ServiceErrorType.Forbidden));
+
+            return (actor, department, null);
+        }
+
+        int targetDeptId;
+        if (requestedDepartmentId.HasValue)
+        {
+            targetDeptId = requestedDepartmentId.Value;
+        }
+        else if (actor.DepartmentId.HasValue)
+        {
             targetDeptId = actor.DepartmentId.Value;
         }
         else
         {
-            if (requestedDepartmentId.HasValue)
-            {
-                targetDeptId = requestedDepartmentId.Value;
-            }
-            else if (actor.DepartmentId.HasValue)
-            {
-                targetDeptId = actor.DepartmentId.Value;
-            }
-            else
-            {
-                var firstDept = await dbContext.Departments.AsNoTracking()
-                    .Where(d => d.IsActive)
-                    .OrderBy(d => d.Id)
-                    .Select(d => (int?)d.Id)
-                    .FirstOrDefaultAsync(cancellationToken);
+            var firstDept = await dbContext.Departments.AsNoTracking()
+                .Where(d => d.IsActive)
+                .OrderBy(d => d.Id)
+                .Select(d => (int?)d.Id)
+                .FirstOrDefaultAsync(cancellationToken);
 
-                if (!firstDept.HasValue)
-                    return (null, ServiceResult<object>.Fail("No active department found.", ServiceErrorType.NotFound));
+            if (!firstDept.HasValue)
+                return (actor, null, ServiceResult<object>.Fail("No active department found.", ServiceErrorType.NotFound));
 
-                targetDeptId = firstDept.Value;
-            }
+            targetDeptId = firstDept.Value;
         }
 
-        var department = await dbContext.Departments
+        department = await dbContext.Departments
             .AsNoTracking()
+            .Include(d => d.ReportingHead)
             .FirstOrDefaultAsync(d => d.Id == targetDeptId, cancellationToken);
 
         if (department is null)
-            return (null, ServiceResult<object>.Fail("Department not found.", ServiceErrorType.NotFound));
+            return (actor, null, ServiceResult<object>.Fail("Department not found.", ServiceErrorType.NotFound));
 
-        return (department, null);
+        return (actor, department, null);
     }
 
     private async Task<IReadOnlyList<ReportingHeadTicketDto>> LoadDepartmentTicketsAsync(
-        int departmentId,
+        Department department,
+        User actor,
         CancellationToken cancellationToken,
         ReviewStatus? reviewStatus = null,
         TicketStatus? status = null,
@@ -166,7 +191,7 @@ public sealed class ReportingHeadService(IHelpDeskDbContext dbContext) : IReport
     {
         var query = dbContext.Tickets
             .AsNoTracking()
-            .Where(t => t.DepartmentId == departmentId);
+            .Where(t => t.DepartmentId == department.Id);
 
         if (reviewStatus.HasValue)
             query = query.Where(t => t.ReviewStatus == reviewStatus.Value);
@@ -201,15 +226,22 @@ public sealed class ReportingHeadService(IHelpDeskDbContext dbContext) : IReport
                 CommentCount = t.Comments.Count,
                 t.CreatedAtUtc,
                 t.UpdatedAtUtc,
+                t.ReviewedByUserId,
                 ReviewedByName = t.ReviewedByUser != null ? t.ReviewedByUser.FullName : null,
                 t.ReviewedAtUtc,
                 t.ReviewRemarks
             })
             .ToListAsync(cancellationToken);
 
+        var isAssignedHead = actor.RoleId == (int)UserRole.ReportingHead &&
+                             department.ReportingHeadId == actor.Id;
+        var hasActiveHead = department.ReportingHead is not null &&
+                            department.ReportingHead.IsActive &&
+                            department.ReportingHead.RoleId == (int)UserRole.ReportingHead;
+
         return rows
-            .OrderBy(t => t.ReviewStatus == ReviewStatus.Pending && t.Status == TicketStatus.Resolved ? 0 : 1)
-            .ThenBy(t => t.Status == TicketStatus.Closed ? 1 : 0)
+            .OrderBy(t => t.ReviewStatus == ReviewStatus.Pending && t.Status == TicketStatus.Open ? 0 : 1)
+            .ThenBy(t => t.Status == TicketStatus.Closed || t.ReviewStatus == ReviewStatus.Rejected ? 1 : 0)
             .ThenByDescending(t => t.Priority)
             .ThenByDescending(t => t.UpdatedAtUtc ?? t.CreatedAtUtc)
             .Select(t => new ReportingHeadTicketDto(
@@ -231,9 +263,13 @@ public sealed class ReportingHeadService(IHelpDeskDbContext dbContext) : IReport
                 ReviewedByName: t.ReviewedByName,
                 ReviewedAtUtc: t.ReviewedAtUtc,
                 ReviewRemarks: t.ReviewRemarks,
-                CanReview: t.Status == TicketStatus.Resolved,
+                CanReview: isAssignedHead &&
+                           t.ReviewStatus == ReviewStatus.Pending &&
+                           t.Status == TicketStatus.Open,
                 CanClose: t.Status == TicketStatus.Resolved &&
-                          t.ReviewStatus is ReviewStatus.Approved or ReviewStatus.NotRequired))
+                          t.ReviewStatus is ReviewStatus.Approved or ReviewStatus.NotRequired,
+                ReviewedByUserId: t.ReviewedByUserId,
+                RequiresReportingHeadResolution: t.ReviewStatus == ReviewStatus.Pending && !hasActiveHead))
             .ToList();
     }
 }

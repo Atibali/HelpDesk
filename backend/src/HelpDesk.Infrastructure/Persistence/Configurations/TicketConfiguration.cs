@@ -73,6 +73,7 @@ public sealed class TicketConfiguration : IEntityTypeConfiguration<Ticket>
         builder.HasIndex(t => new { t.IsQueuedForAssignment, t.Priority, t.QueuedAtUtc });
         builder.HasIndex(t => new { t.AssignedToUserId, t.Status });
         builder.HasIndex(t => new { t.DepartmentId, t.Status });
+        builder.HasIndex(t => new { t.DepartmentId, t.ReviewStatus, t.Status });
         builder.HasIndex(t => t.CreatedByUserId);
 
         builder.HasOne(t => t.Department)

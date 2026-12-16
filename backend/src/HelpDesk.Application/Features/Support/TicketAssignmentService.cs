@@ -24,6 +24,11 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
         bool isReassignment = false,
         CancellationToken cancellationToken = default)
     {
+        if (ticket.ReviewStatus is not (ReviewStatus.Approved or ReviewStatus.NotRequired))
+        {
+            return false;
+        }
+
         var (defaultCap, autoAssignEnabled) = await LoadSettingsAsync(cancellationToken);
         var nowUtc = DateTime.UtcNow;
 
@@ -54,6 +59,7 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
         var queuedTickets = await dbContext.Tickets
             .Where(t => t.IsQueuedForAssignment &&
                         t.AssignedToUserId == null &&
+                        (t.ReviewStatus == ReviewStatus.Approved || t.ReviewStatus == ReviewStatus.NotRequired) &&
                         t.Status != TicketStatus.Resolved &&
                         t.Status != TicketStatus.Closed)
             .OrderByDescending(t => (int)t.Priority)
@@ -118,6 +124,7 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
             .AsNoTracking()
             .Where(t => t.IsQueuedForAssignment &&
                         t.AssignedToUserId == null &&
+                        (t.ReviewStatus == ReviewStatus.Approved || t.ReviewStatus == ReviewStatus.NotRequired) &&
                         t.Status != TicketStatus.Resolved &&
                         t.Status != TicketStatus.Closed)
             .OrderByDescending(t => (int)t.Priority)

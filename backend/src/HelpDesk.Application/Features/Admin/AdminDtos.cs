@@ -16,7 +16,8 @@ public sealed record AdminTicketStatsDto(
     int ApprovedCount,
     int RejectedCount,
     int CriticalActiveCount,
-    int HighActiveCount);
+    int HighActiveCount,
+    int UnassignedHeadPendingCount = 0);
 
 public sealed record AdminUserStatsDto(
     int TotalUsers,
@@ -36,7 +37,8 @@ public sealed record DepartmentTicketSummaryDto(
     int TotalTickets,
     int ActiveTickets,
     int PendingReviewTickets,
-    int ClosedTickets);
+    int ClosedTickets,
+    bool HasActiveReportingHead = true);
 
 public sealed record SystemConfigDto(
     int DefaultSupportCapacity,

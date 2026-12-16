@@ -116,7 +116,7 @@ public sealed class TicketsController(ITicketService ticketService) : Controller
     }
 
     [HttpPost("{id:int}/review")]
-    [Authorize(Policy = AuthorizationPolicies.ReportingHeadOrAdmin)]
+    [Authorize(Policy = AuthorizationPolicies.ReportingHeadOnly)]
     [ProducesResponseType(typeof(ApiResponse<TicketDetailDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]

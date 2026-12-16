@@ -45,7 +45,9 @@ public sealed record ReportingHeadTicketDto(
     DateTime? ReviewedAtUtc,
     string? ReviewRemarks,
     bool CanReview,
-    bool CanClose);
+    bool CanClose,
+    int? ReviewedByUserId = null,
+    bool RequiresReportingHeadResolution = false);
 
 public sealed record ReportingHeadDashboardDto(
     ReportingHeadSummaryDto Summary,

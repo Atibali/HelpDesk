@@ -489,6 +489,8 @@ namespace HelpDesk.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("DepartmentId", "Status");
 
+                    b.HasIndex("DepartmentId", "ReviewStatus", "Status");
+
                     b.HasIndex("IsQueuedForAssignment", "Priority", "QueuedAtUtc");
 
                     b.HasIndex("Status", "Priority", "CreatedAtUtc");

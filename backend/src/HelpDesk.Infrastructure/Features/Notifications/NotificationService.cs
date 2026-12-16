@@ -1,6 +1,8 @@
 using HelpDesk.Application.Common.Interfaces;
 using HelpDesk.Application.Common.Models;
 using HelpDesk.Application.Features.Notifications;
+using HelpDesk.Domain.Entities;
+using HelpDesk.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace HelpDesk.Infrastructure.Features.Notifications;
@@ -64,6 +66,42 @@ public sealed class NotificationService(IHelpDeskDbContext dbContext) : INotific
 
         var summary = await BuildSummaryAsync(userId, unreadOnly: false, take: 30, page: 1, cancellationToken);
         return ServiceResult<NotificationSummaryDto>.Ok(summary, "All notifications marked as read.");
+    }
+
+    public async Task SendTicketNotificationsAsync(
+        int ticketId,
+        IEnumerable<int?> recipientIds,
+        int excludeUserId,
+        NotificationEventType eventType,
+        string title,
+        string message,
+        DateTime whenUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var seen = new HashSet<int>();
+        var created = new List<Notification>();
+
+        foreach (var id in recipientIds)
+        {
+            if (!id.HasValue || id.Value == excludeUserId || !seen.Add(id.Value))
+                continue;
+
+            created.Add(new Notification
+            {
+                RecipientUserId = id.Value,
+                TicketId = ticketId,
+                EventType = eventType,
+                Title = title,
+                Message = message,
+                CreatedAtUtc = whenUtc
+            });
+        }
+
+        if (created.Count == 0)
+            return;
+
+        dbContext.Notifications.AddRange(created);
+        await dbContext.SaveChangesAsync(cancellationToken);
     }
 
     private async Task<NotificationSummaryDto> BuildSummaryAsync(
