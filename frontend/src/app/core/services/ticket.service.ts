@@ -37,6 +37,9 @@ export class TicketService {
     if (filter.status) {
       params = params.set('status', filter.status);
     }
+    if (filter.reviewStatus) {
+      params = params.set('reviewStatus', filter.reviewStatus);
+    }
     if (filter.category) {
       params = params.set('category', filter.category);
     }

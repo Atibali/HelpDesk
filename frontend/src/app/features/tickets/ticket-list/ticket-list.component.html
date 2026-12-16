@@ -27,6 +27,13 @@
         }
       </select>
 
+      <select [(ngModel)]="selectedReviewStatus" (change)="applyFilters()" aria-label="Filter by approval status">
+        <option value="">All Approvals</option>
+        @for (rStatus of reviewStatuses; track rStatus) {
+          <option [value]="rStatus">{{ rStatus }}</option>
+        }
+      </select>
+
       <select [(ngModel)]="selectedCategory" (change)="applyFilters()" aria-label="Filter by category">
         <option value="">All Categories</option>
         @for (cat of categories; track cat) {
@@ -79,6 +86,7 @@
               <th>Subject</th>
               <th>Priority</th>
               <th>Status</th>
+              <th>Approval</th>
               <th>Requester</th>
               <th>Assigned To / Resolved By</th>
               <th>Created</th>
@@ -113,6 +121,16 @@
                   <span class="status-pill" [attr.data-status]="ticket.status">
                     {{ formatStatusLabel(ticket.status) }}
                   </span>
+                </td>
+                <td>
+                  <span class="approval-pill" [attr.data-review]="ticket.reviewStatus">
+                    {{ ticket.reviewStatus }}
+                  </span>
+                  @if (ticket.requiresReportingHeadResolution) {
+                    <div class="approval-warn">Needs Reporting Head</div>
+                  } @else if (ticket.reviewRemarks) {
+                    <div class="secondary-cell" [title]="ticket.reviewRemarks">{{ ticket.reviewRemarks }}</div>
+                  }
                 </td>
                 <td>
                   <div class="primary-cell">{{ ticket.createdByName }}</div>

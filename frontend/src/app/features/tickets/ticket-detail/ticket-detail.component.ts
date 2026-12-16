@@ -43,7 +43,6 @@ export class TicketDetailComponent implements OnInit {
   protected closeRemarks = '';
   protected reviewDecision: ReviewDecision = 'Approved';
   protected reviewRemarks = '';
-  protected closeOnApprove = false;
   protected commentText = '';
   protected isInternalNote = false;
 
@@ -117,10 +116,23 @@ export class TicketDetailComponent implements OnInit {
     if (panel === 'review') {
       this.reviewDecision = 'Approved';
       this.reviewRemarks = '';
-      this.closeOnApprove = current?.status === 'Resolved';
     }
 
     this.activePanel.set(panel);
+  }
+
+  protected openApprovalPanel(decision: ReviewDecision): void {
+    this.actionError.set(null);
+    this.actionSuccess.set(null);
+
+    if (this.activePanel() === 'review' && this.reviewDecision === decision) {
+      this.activePanel.set('none');
+      return;
+    }
+
+    this.reviewDecision = decision;
+    this.reviewRemarks = '';
+    this.activePanel.set('review');
   }
 
   protected startWork(): void {
@@ -195,15 +207,14 @@ export class TicketDetailComponent implements OnInit {
 
     const remarks = this.reviewRemarks.trim();
     if (this.reviewDecision === 'Rejected' && remarks.length < 5) {
-      this.actionError.set('Please enter at least 5 characters of remarks when rejecting a ticket.');
+      this.actionError.set('Please enter a rejection reason of at least 5 characters.');
       return;
     }
 
     this.runAction(() =>
       this.ticketService.reviewTicket(current.id, {
         decision: this.reviewDecision,
-        remarks: remarks || null,
-        closeTicket: this.reviewDecision === 'Approved' && current.status === 'Resolved' && this.closeOnApprove
+        remarks: remarks || null
       })
     );
   }

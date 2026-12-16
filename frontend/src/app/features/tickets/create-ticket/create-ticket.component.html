@@ -34,6 +34,17 @@
         </div>
 
         <div class="success-details">
+          <span>Approval</span>
+          <strong>
+            @if (ticket.requiresReportingHeadResolution) {
+              Pending Approval (No active Reporting Head assigned — Administrator notified)
+            } @else {
+              {{ ticket.reviewStatus === 'Pending' ? 'Pending Reporting Head Approval' : (ticket.reviewStatus || 'Pending') }}
+            }
+          </strong>
+        </div>
+
+        <div class="success-details">
           <span>Assignment</span>
           <strong>
             @if (ticket.assignedToName) {
@@ -41,7 +52,7 @@
             } @else if (ticket.assignmentState === 'Queued') {
               In priority waiting queue
             } @else {
-              {{ ticket.assignmentState || 'Unassigned' }}
+              Awaiting Reporting Head approval before support assignment
             }
           </strong>
         </div>

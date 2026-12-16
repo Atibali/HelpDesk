@@ -24,6 +24,7 @@
           <div class="header-badges">
             <span class="ticket-code">{{ t.ticketNumber }}</span>
             <span class="status-pill" [attr.data-status]="t.status">{{ formatStatusLabel(t.status) }}</span>
+            <span class="approval-pill" [attr.data-review]="t.reviewStatus">Approval: {{ t.reviewStatus }}</span>
             <span class="priority-pill" [attr.data-priority]="t.priority">{{ t.priority }} Priority</span>
             <span class="meta-chip">{{ t.category }}</span>
           </div>
@@ -61,13 +62,21 @@
             </button>
           }
           @if (t.availableActions.canReview) {
-            <button type="button" class="btn-primary" [disabled]="working()" (click)="openPanel('review')">
-              Review
+            <button type="button" class="btn-success" [disabled]="working()" (click)="openApprovalPanel('Approved')">
+              Approve
+            </button>
+            <button type="button" class="btn-danger" [disabled]="working()" (click)="openApprovalPanel('Rejected')">
+              Reject
             </button>
           }
         </div>
       </div>
 
+      @if (t.requiresReportingHeadResolution) {
+        <div class="banner banner-warn" role="status">
+          This ticket is pending approval, but the {{ t.departmentName }} department currently has no active Reporting Head assigned. An administrator must assign a Reporting Head before it can be approved for support assignment.
+        </div>
+      }
       @if (actionSuccess(); as ok) {
         <div class="banner banner-success" role="status">{{ ok }}</div>
       }
@@ -176,7 +185,7 @@
 
       @if (activePanel() === 'review') {
         <div class="inline-panel">
-          <h3>Department Review & Approval</h3>
+          <h3>Reporting Head Approval Decision</h3>
           <div class="field">
             <label for="reviewDecision">Decision *</label>
             <select id="reviewDecision" [(ngModel)]="reviewDecision">
@@ -186,25 +195,24 @@
           </div>
           <div class="field">
             <label for="reviewRemarks">
-              Remarks {{ reviewDecision === 'Rejected' ? '(Required, min 5 chars)' : '(Optional)' }}
+              {{ reviewDecision === 'Rejected' ? 'Rejection Reason * (min 5 chars)' : 'Approval Remarks (Optional)' }}
             </label>
             <textarea
               id="reviewRemarks"
               rows="3"
               [(ngModel)]="reviewRemarks"
-              placeholder="Enter approval remarks or rejection reason..."
+              [placeholder]="reviewDecision === 'Rejected' ? 'Explain why this request is rejected...' : 'Enter optional approval remarks...'"
             ></textarea>
           </div>
-          @if (reviewDecision === 'Approved' && t.status === 'Resolved') {
-            <label class="checkbox-inline">
-              <input type="checkbox" [(ngModel)]="closeOnApprove" />
-              Close resolved ticket immediately after approval
-            </label>
-          }
           <div class="panel-actions">
             <button type="button" class="btn-secondary" (click)="openPanel('none')">Cancel</button>
-            <button type="button" class="btn-primary" [disabled]="working()" (click)="submitReview()">
-              Save Review Decision
+            <button
+              type="button"
+              [class]="reviewDecision === 'Approved' ? 'btn-success' : 'btn-danger'"
+              [disabled]="working() || (reviewDecision === 'Rejected' && reviewRemarks.trim().length < 5)"
+              (click)="submitReview()"
+            >
+              Confirm {{ reviewDecision }}
             </button>
           </div>
         </div>
@@ -231,6 +239,71 @@
             <p class="description-body">{{ t.resolutionNotes }}</p>
           </section>
         }
+
+        <section class="card approval-card">
+          <div class="card-head-inline">
+            <h2>Reporting Head Approval</h2>
+            <span class="approval-pill" [attr.data-review]="t.reviewStatus">{{ t.reviewStatus }}</span>
+          </div>
+          <dl class="approval-summary-grid">
+            <div>
+              <dt>Assigned Reporting Head</dt>
+              <dd>
+                @if (t.reportingHeadName) {
+                  {{ t.reportingHeadName }}
+                  @if (t.reportingHeadId) {
+                    <span class="meta-sub">(ID: {{ t.reportingHeadId }})</span>
+                  }
+                } @else {
+                  <span class="warn-text">Not assigned</span>
+                }
+              </dd>
+            </div>
+            <div>
+              <dt>Reviewed By</dt>
+              <dd>
+                @if (t.reviewedByName) {
+                  {{ t.reviewedByName }}
+                  @if (t.reviewedByUserId) {
+                    <span class="meta-sub">(ID: {{ t.reviewedByUserId }})</span>
+                  }
+                } @else {
+                  Pending decision
+                }
+              </dd>
+            </div>
+            <div>
+              <dt>Review Timestamp</dt>
+              <dd>{{ t.reviewedAtUtc ? (t.reviewedAtUtc | date: 'medium') : '—' }}</dd>
+            </div>
+            <div>
+              <dt>{{ t.reviewStatus === 'Rejected' ? 'Rejection Reason' : 'Approval Remarks' }}</dt>
+              <dd>{{ t.reviewRemarks || '—' }}</dd>
+            </div>
+          </dl>
+
+          @if ((t.approvalHistory?.length ?? 0) > 0) {
+            <div class="approval-history">
+              <h3>Approval History</h3>
+              <ul class="assign-log-list">
+                @for (entry of t.approvalHistory; track entry.id) {
+                  <li class="assign-log-item">
+                    <div class="assign-log-head">
+                      <span class="assign-event">
+                        {{ entry.actionType }}@if (entry.newValue) { · {{ entry.newValue }} }
+                      </span>
+                      <span class="assign-time">{{ entry.createdAtUtc | date: 'medium' }}</span>
+                    </div>
+                    <p class="assign-reason">
+                      <strong>{{ entry.actorName }}</strong>@if (entry.actorRole) { ({{ entry.actorRole }}) }
+                      @if (entry.remarks) { — {{ entry.remarks }} }
+                    </p>
+                  </li>
+                }
+              </ul>
+            </div>
+          }
+        </section>
 
         <section class="card">
           <h2>Comments &amp; Updates ({{ t.comments.length }})</h2>
@@ -332,9 +405,15 @@
               <dd>{{ t.departmentName }}</dd>
             </div>
             <div>
-              <dt>Department Review</dt>
+              <dt>Approval Status</dt>
               <dd>{{ t.reviewStatus }}</dd>
             </div>
+            @if (t.reviewedAtUtc) {
+              <div>
+                <dt>Reviewed On</dt>
+                <dd>{{ t.reviewedAtUtc | date: 'medium' }} @if (t.reviewedByName) { ({{ t.reviewedByName }}) }</dd>
+              </div>
+            }
             <div>
               <dt>Created</dt>
               <dd>{{ t.createdAtUtc | date: 'medium' }}</dd>

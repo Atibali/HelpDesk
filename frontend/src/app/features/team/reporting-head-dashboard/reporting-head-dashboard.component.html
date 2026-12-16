@@ -8,8 +8,8 @@
           <span class="dept-tag">{{ data.summary.departmentCode }}</span>
           <span>{{ data.summary.teamMemberCount }} team member(s)</span>
         </div>
-        <h1>Team Review Dashboard — {{ data.summary.departmentName }}</h1>
-        <p>Monitor department ticket activity and approve or reject team requests.</p>
+        <h1>Team Approval Dashboard — {{ data.summary.departmentName }}</h1>
+        <p>Review incoming department requests and approve or reject them before support assignment.</p>
       </div>
 
       <div class="hero-actions">
@@ -41,14 +41,14 @@
 
     <section class="kpi-grid" aria-label="Department Summary">
       <article class="kpi-card kpi-pending">
-        <span class="kpi-label">Pending Review</span>
+        <span class="kpi-label">Pending Approval</span>
         <span class="kpi-value">{{ data.summary.pendingReviewCount }}</span>
-        <span class="kpi-hint">Resolved tickets awaiting review</span>
+        <span class="kpi-hint">Requests awaiting Reporting Head approval</span>
       </article>
       <article class="kpi-card">
         <span class="kpi-label">Approved</span>
         <span class="kpi-value">{{ data.summary.approvedCount }}</span>
-        <span class="kpi-hint">Cleared department requests</span>
+        <span class="kpi-hint">Eligible for or assigned to support</span>
       </article>
       <article class="kpi-card">
         <span class="kpi-label">Rejected</span>
@@ -117,9 +117,9 @@
                 <th>Requester</th>
                 <th>Priority</th>
                 <th>Workflow Status</th>
-                <th>Review Status</th>
+                <th>Approval Status</th>
                 <th>Assigned To / Resolved By</th>
-                <th>Review Actions</th>
+                <th>Approval Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -149,7 +149,9 @@
                     <span class="badge" [class]="reviewBadgeClass(ticket.reviewStatus)">
                       {{ ticket.reviewStatus }}
                     </span>
-                    @if (ticket.reviewRemarks) {
+                    @if (ticket.requiresReportingHeadResolution) {
+                      <div class="remarks-hint">No active Reporting Head assigned</div>
+                    } @else if (ticket.reviewRemarks) {
                       <div class="remarks-hint" [title]="ticket.reviewRemarks">{{ ticket.reviewRemarks }}</div>
                     }
                   </td>
@@ -168,15 +170,13 @@
                   <td>
                     <div class="row-actions">
                       @if (ticket.canReview) {
-                        @if (ticket.reviewStatus !== 'Approved') {
-                          <button
-                            type="button"
-                            class="btn-action btn-approve"
-                            (click)="openReviewModal(ticket, 'Approved')"
-                          >
-                            {{ ticket.status === 'Resolved' ? 'Approve / Close' : 'Approve' }}
-                          </button>
-                        }
+                        <button
+                          type="button"
+                          class="btn-action btn-approve"
+                          (click)="openReviewModal(ticket, 'Approved')"
+                        >
+                          Approve
+                        </button>
                         <button
                           type="button"
                           class="btn-action btn-reject"
@@ -282,21 +282,14 @@
           </div>
 
           <label for="reviewRemarks">
-            Remarks {{ reviewDecision === 'Rejected' ? '(required, min 5 chars)' : '(optional)' }}
+            {{ reviewDecision === 'Rejected' ? 'Rejection Reason * (min 5 chars)' : 'Approval Remarks (optional)' }}
           </label>
           <textarea
             id="reviewRemarks"
             rows="3"
             [(ngModel)]="reviewRemarks"
-            placeholder="Add approval notes or rejection reason..."
+            [placeholder]="reviewDecision === 'Rejected' ? 'Explain why this request is rejected...' : 'Optional approval remarks...'"
           ></textarea>
-
-          @if (reviewDecision === 'Approved' && target.status === 'Resolved') {
-            <label>
-              <input type="checkbox" [(ngModel)]="closeOnApprove" />
-              Close resolved ticket immediately after approval
-            </label>
-          }
 
           <div class="modal-actions">
             <button type="button" class="btn-secondary" (click)="closeReviewModal()">Cancel</button>

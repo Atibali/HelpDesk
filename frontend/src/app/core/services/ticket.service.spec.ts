@@ -26,6 +26,7 @@ describe('TicketService', () => {
       .getTickets({
         search: 'vpn',
         status: 'Open',
+        reviewStatus: 'Pending',
         priority: 'High',
         sortBy: 'priority',
         sortDir: 'desc',
@@ -39,6 +40,7 @@ describe('TicketService', () => {
         r.url === `${environment.apiBaseUrl}/tickets` &&
         r.params.get('search') === 'vpn' &&
         r.params.get('status') === 'Open' &&
+        r.params.get('reviewStatus') === 'Pending' &&
         r.params.get('priority') === 'High' &&
         r.params.get('sortBy') === 'priority' &&
         r.params.get('sortDir') === 'desc' &&

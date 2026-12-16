@@ -45,10 +45,9 @@ export class ReportingHeadDashboardComponent implements OnInit {
   protected readonly reviewingTicket = signal<ReportingHeadTicket | null>(null);
   protected reviewDecision: ReviewDecision = 'Approved';
   protected reviewRemarks = '';
-  protected closeOnApprove = false;
 
   protected readonly reviewTabs: { label: string; value: ReviewTab }[] = [
-    { label: 'Pending Review', value: 'Pending' },
+    { label: 'Pending Approval', value: 'Pending' },
     { label: 'Approved', value: 'Approved' },
     { label: 'Rejected', value: 'Rejected' },
     { label: 'All Tickets', value: 'All' }
@@ -61,7 +60,7 @@ export class ReportingHeadDashboardComponent implements OnInit {
 
     return items.filter((t) => {
       if (tab === 'Pending') {
-        if (t.reviewStatus !== 'Pending' || t.status !== 'Resolved') return false;
+        if (t.reviewStatus !== 'Pending' || t.status !== 'Open') return false;
       } else if (tab !== 'All' && t.reviewStatus !== tab) {
         return false;
       }
@@ -200,14 +199,12 @@ export class ReportingHeadDashboardComponent implements OnInit {
     this.reviewingTicket.set(ticket);
     this.reviewDecision = decision;
     this.reviewRemarks = '';
-    this.closeOnApprove = decision === 'Approved' && ticket.status === 'Resolved';
     this.errorMessage.set(null);
   }
 
   protected closeReviewModal(): void {
     this.reviewingTicket.set(null);
     this.reviewRemarks = '';
-    this.closeOnApprove = false;
   }
 
   protected submitReview(): void {
@@ -216,7 +213,7 @@ export class ReportingHeadDashboardComponent implements OnInit {
 
     const remarks = this.reviewRemarks.trim();
     if (this.reviewDecision === 'Rejected' && remarks.length < 5) {
-      this.errorMessage.set('Please enter at least 5 characters explaining why the ticket is rejected.');
+      this.errorMessage.set('Please enter a rejection reason of at least 5 characters.');
       return;
     }
 
@@ -227,21 +224,19 @@ export class ReportingHeadDashboardComponent implements OnInit {
     this.ticketService
       .reviewTicket(ticket.id, {
         decision: this.reviewDecision,
-        remarks: remarks || null,
-        closeTicket: this.reviewDecision === 'Approved' && ticket.status === 'Resolved' && this.closeOnApprove
+        remarks: remarks || null
       })
       .subscribe({
         next: (res) => {
           this.savingReview.set(false);
           this.reviewingTicket.set(null);
           this.reviewRemarks = '';
-          this.closeOnApprove = false;
           this.feedbackMessage.set(res.message || `${ticket.ticketNumber} ${this.reviewDecision.toLowerCase()}.`);
           this.loadDashboard();
         },
         error: (err: unknown) => {
           this.savingReview.set(false);
-          this.errorMessage.set(this.extractError(err, `Unable to review ${ticket.ticketNumber}.`));
+          this.errorMessage.set(this.extractError(err, `Unable to submit approval decision for ${ticket.ticketNumber}.`));
         }
       });
   }

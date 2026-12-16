@@ -35,6 +35,8 @@ export interface CreateTicketResponse {
   createdAtUtc: string;
   assignmentState?: string;
   assignedToName?: string | null;
+  reviewStatus?: string;
+  requiresReportingHeadResolution?: boolean;
 }
 
 export interface AssignmentLogItem {
@@ -91,9 +93,25 @@ export interface TicketListItem {
   commentCount: number;
   createdAtUtc: string;
   updatedAtUtc: string | null;
+  reviewedByName?: string | null;
+  reviewedAtUtc?: string | null;
+  reviewRemarks?: string | null;
+  requiresReportingHeadResolution?: boolean;
 }
 
+export type ReviewStatus = 'NotRequired' | 'Pending' | 'Approved' | 'Rejected';
 export type ReviewDecision = 'Approved' | 'Rejected';
+
+export interface TicketApprovalHistoryItem {
+  id: number;
+  actionType: string;
+  actorName: string;
+  actorRole: string | null;
+  oldValue: string | null;
+  newValue: string | null;
+  remarks: string | null;
+  createdAtUtc: string;
+}
 
 export interface TicketAvailableActions {
   canUpdateDetails: boolean;
@@ -144,6 +162,11 @@ export interface TicketDetail {
   attachments: TicketAttachment[];
   comments: TicketComment[];
   assignmentLogs: AssignmentLogItem[];
+  reviewedByUserId?: number | null;
+  reportingHeadId?: number | null;
+  reportingHeadName?: string | null;
+  requiresReportingHeadResolution?: boolean;
+  approvalHistory?: TicketApprovalHistoryItem[];
 }
 
 export interface UpdateTicketRequest {
@@ -184,6 +207,7 @@ export interface AddCommentRequest {
 export interface TicketFilter {
   search?: string;
   status?: TicketStatus | '' | null;
+  reviewStatus?: ReviewStatus | '' | null;
   category?: TicketCategory | '' | null;
   priority?: TicketPriority | '' | null;
   departmentId?: number | null;

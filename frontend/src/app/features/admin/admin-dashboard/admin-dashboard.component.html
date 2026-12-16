@@ -26,10 +26,14 @@
       </article>
 
       <article class="kpi-card kpi-warn">
-        <span class="kpi-label">Awaiting Review / Queue</span>
+        <span class="kpi-label">Awaiting Approval / Queue</span>
         <span class="kpi-value">{{ data.tickets.pendingReviewCount + data.tickets.queuedCount }}</span>
         <span class="kpi-hint">
-          {{ data.tickets.pendingReviewCount }} resolved awaiting review · {{ data.tickets.queuedCount }} queued
+          {{ data.tickets.pendingReviewCount }} awaiting approval
+          @if (data.tickets.unassignedHeadPendingCount) {
+            ({{ data.tickets.unassignedHeadPendingCount }} missing Reporting Head)
+          }
+          · {{ data.tickets.queuedCount }} queued
         </span>
       </article>
 
@@ -75,7 +79,7 @@
               <th>Active Members</th>
               <th>Total Tickets</th>
               <th>Active</th>
-              <th>Pending Review</th>
+              <th>Pending Approval</th>
               <th>Closed</th>
             </tr>
           </thead>
@@ -86,7 +90,12 @@
                   <span class="dept-code">{{ dept.departmentCode }}</span>
                   <span class="dept-name">{{ dept.departmentName }}</span>
                 </td>
-                <td>{{ dept.reportingHeadName ?? 'Unassigned' }}</td>
+                <td>
+                  {{ dept.reportingHeadName ?? 'Unassigned' }}
+                  @if (dept.hasActiveReportingHead === false) {
+                    <span class="warn-pill">Action needed</span>
+                  }
+                </td>
                 <td>{{ dept.memberCount }}</td>
                 <td>{{ dept.totalTickets }}</td>
                 <td>{{ dept.activeTickets }}</td>

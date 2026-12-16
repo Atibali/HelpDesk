@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import {
   PagedResult,
+  ReviewStatus,
   TicketCategory,
   TicketListItem,
   TicketPriority,
@@ -52,6 +53,12 @@ export class TicketListComponent implements OnInit {
     'Reopened'
   ];
 
+  protected readonly reviewStatuses: ReviewStatus[] = [
+    'Pending',
+    'Approved',
+    'Rejected'
+  ];
+
   protected readonly categories: TicketCategory[] = [
     'Hardware',
     'Software',
@@ -68,6 +75,7 @@ export class TicketListComponent implements OnInit {
 
   protected search = '';
   protected selectedStatus: TicketStatus | '' = '';
+  protected selectedReviewStatus: ReviewStatus | '' = '';
   protected selectedCategory: TicketCategory | '' = '';
   protected selectedPriority: TicketPriority | '' = '';
   protected sortOption = 'createdAt:desc';
@@ -105,6 +113,7 @@ export class TicketListComponent implements OnInit {
       .getTickets({
         search: this.search,
         status: this.selectedStatus,
+        reviewStatus: this.selectedReviewStatus,
         category: this.selectedCategory,
         priority: this.selectedPriority,
         sortBy,
@@ -138,6 +147,7 @@ export class TicketListComponent implements OnInit {
   protected resetFilters(): void {
     this.search = '';
     this.selectedStatus = '';
+    this.selectedReviewStatus = '';
     this.selectedCategory = '';
     this.selectedPriority = '';
     this.sortOption = 'createdAt:desc';

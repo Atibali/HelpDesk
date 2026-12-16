@@ -46,6 +46,8 @@ export interface ReportingHeadTicket {
   reviewRemarks: string | null;
   canReview: boolean;
   canClose: boolean;
+  reviewedByUserId?: number | null;
+  requiresReportingHeadResolution?: boolean;
 }
 
 export interface ReportingHeadDashboard {

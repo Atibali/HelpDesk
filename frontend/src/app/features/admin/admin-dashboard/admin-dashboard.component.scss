@@ -200,6 +200,17 @@ table {
   color: #0f172a;
 }
 
+.warn-pill {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: #fef3c7;
+  color: #92400e;
+}
+
 .state-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;

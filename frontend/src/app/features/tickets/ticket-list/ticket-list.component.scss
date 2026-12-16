@@ -207,13 +207,41 @@ table {
 }
 
 .priority-pill,
-.status-pill {
+.status-pill,
+.approval-pill {
   display: inline-block;
   padding: 0.2rem 0.6rem;
   border-radius: 999px;
   font-size: 0.75rem;
   font-weight: 600;
   white-space: nowrap;
+}
+
+.approval-pill {
+  background: #f1f5f9;
+  color: #475569;
+
+  &[data-review='Pending'] {
+    background: #fef3c7;
+    color: #92400e;
+  }
+
+  &[data-review='Approved'] {
+    background: #dcfce7;
+    color: #166534;
+  }
+
+  &[data-review='Rejected'] {
+    background: #fee2e2;
+    color: #991b1b;
+  }
+}
+
+.approval-warn {
+  margin-top: 0.2rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #b45309;
 }
 
 .priority-pill {

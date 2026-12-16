@@ -18,6 +18,7 @@ export interface AdminTicketStats {
   rejectedCount: number;
   criticalActiveCount: number;
   highActiveCount: number;
+  unassignedHeadPendingCount?: number;
 }
 
 export interface AdminUserStats {
@@ -40,6 +41,7 @@ export interface DepartmentTicketSummary {
   activeTickets: number;
   pendingReviewTickets: number;
   closedTickets: number;
+  hasActiveReportingHead?: boolean;
 }
 
 export interface SystemConfig {

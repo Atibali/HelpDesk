@@ -15,19 +15,19 @@ describe('ReportingHeadDashboardComponent', () => {
   let reportingHeadService: { getDashboard: ReturnType<typeof vi.fn> };
   let userService: { getDepartments: ReturnType<typeof vi.fn> };
 
-  const dashboardFor = (departmentId: number, isResolved: boolean): ReportingHeadDashboard => {
+  const dashboardFor = (departmentId: number, isOpenPending: boolean): ReportingHeadDashboard => {
     const ticket: ReportingHeadTicket = {
       id: departmentId,
       ticketNumber: `TKT-${departmentId}`,
       title: `Ticket ${departmentId}`,
       category: 'Hardware',
       priority: 'High',
-      status: isResolved ? 'Resolved' : 'InProgress',
+      status: isOpenPending ? 'Open' : 'InProgress',
       reviewStatus: 'Pending',
       createdByUserId: departmentId,
       createdByName: `Requester ${departmentId}`,
-      assignedToName: `Alex Support ${departmentId}`,
-      resolvedByName: isResolved ? `Admin ${departmentId}` : null,
+      assignedToName: isOpenPending ? null : `Alex Support ${departmentId}`,
+      resolvedByName: null,
       attachmentCount: 0,
       commentCount: 0,
       createdAtUtc: '2026-01-01T00:00:00Z',
@@ -35,7 +35,7 @@ describe('ReportingHeadDashboardComponent', () => {
       reviewedByName: null,
       reviewedAtUtc: null,
       reviewRemarks: null,
-      canReview: true,
+      canReview: userRole === 'ReportingHead' && isOpenPending,
       canClose: false
     };
 
@@ -45,12 +45,12 @@ describe('ReportingHeadDashboardComponent', () => {
         departmentCode: `D${departmentId}`,
         departmentName: `Department ${departmentId}`,
         totalTickets: 1,
-        pendingReviewCount: 1,
+        pendingReviewCount: isOpenPending ? 1 : 0,
         approvedCount: 0,
         rejectedCount: 0,
-        openOrAssignedCount: 0,
-        inProgressCount: isResolved ? 0 : 1,
-        resolvedCount: isResolved ? 1 : 0,
+        openOrAssignedCount: isOpenPending ? 1 : 0,
+        inProgressCount: isOpenPending ? 0 : 1,
+        resolvedCount: 0,
         closedCount: 0,
         reopenedCount: 0,
         teamMemberCount: 1
@@ -108,20 +108,27 @@ describe('ReportingHeadDashboardComponent', () => {
     });
   });
 
-  it('aggregates all active departments for Admin and hides Team Directory', () => {
+  it('aggregates all active departments for Admin and hides Team Directory and approval actions', () => {
     const fixture = TestBed.createComponent(ReportingHeadDashboardComponent);
     fixture.detectChanges();
 
     expect(reportingHeadService.getDashboard.mock.calls.map(([departmentId]) => departmentId)).toEqual([1, 2]);
     expect(fixture.nativeElement.querySelector('h1')?.textContent).toContain('All Teams');
     expect(fixture.nativeElement.querySelectorAll('tbody tr')).toHaveLength(4);
-    const assignedToOrResolver = fixture.nativeElement.querySelector('tbody tr td:nth-child(6)')?.textContent;
-    expect(assignedToOrResolver).toContain('Resolved by Admin 1');
-    expect(assignedToOrResolver).not.toContain('Alex Support 1');
     expect(fixture.nativeElement.querySelector('a[routerLink="/team"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.btn-approve')).toBeNull();
   });
 
-  it('shows the assigned support member when a ticket is not resolved', () => {
+  it('shows Approve and Reject actions on pending intake tickets for Reporting Head', () => {
+    userRole = 'ReportingHead';
+    const fixture = TestBed.createComponent(ReportingHeadDashboardComponent);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.btn-approve')?.textContent).toContain('Approve');
+    expect(fixture.nativeElement.querySelector('.btn-reject')?.textContent).toContain('Reject');
+  });
+
+  it('shows the assigned support member when a ticket is in progress', () => {
     userRole = 'ReportingHead';
     ticketIsResolved = false;
     const fixture = TestBed.createComponent(ReportingHeadDashboardComponent);
