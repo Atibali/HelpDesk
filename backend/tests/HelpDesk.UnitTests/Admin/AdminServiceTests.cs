@@ -44,7 +44,11 @@ public sealed class AdminServiceTests
             {
                 Id = 4, EmployeeCode = "SUP", FullName = "Support 1", Email = "sup@helpdesk.local", PasswordHash = "x",
                 RoleId = (int)UserRole.SupportTeam, DepartmentId = 1, IsActive = true,
-                SupportProfile = new SupportProfile { UserId = 4, IsAvailable = true, IsEligibleForAutoAssign = true, MaxActiveTickets = 3 }
+                SupportProfile = new SupportProfile
+                {
+                    UserId = 4, IsAvailable = true, IsEligibleForAutoAssign = true, MaxActiveTickets = 3,
+                    Skills = Enum.GetValues<TicketCategory>().Select(c => new SupportMemberSkill { Category = c }).ToList()
+                }
             }
         );
         db.Tickets.AddRange(

@@ -38,13 +38,21 @@ public sealed class TicketAssignmentServiceTests
             {
                 Id = 10, EmployeeCode = "S1", FullName = "Support One", Email = "s1@helpdesk.local", PasswordHash = "x",
                 RoleId = (int)UserRole.SupportTeam, DepartmentId = 1, IsActive = true,
-                SupportProfile = new SupportProfile { UserId = 10, IsAvailable = true, IsEligibleForAutoAssign = true, MaxActiveTickets = supportCapacity }
+                SupportProfile = new SupportProfile
+                {
+                    UserId = 10, IsAvailable = true, IsEligibleForAutoAssign = true, MaxActiveTickets = supportCapacity,
+                    Skills = Enum.GetValues<TicketCategory>().Select(c => new SupportMemberSkill { Category = c }).ToList()
+                }
             },
             new User
             {
                 Id = 11, EmployeeCode = "S2", FullName = "Support Two", Email = "s2@helpdesk.local", PasswordHash = "x",
                 RoleId = (int)UserRole.SupportTeam, DepartmentId = 1, IsActive = true,
-                SupportProfile = new SupportProfile { UserId = 11, IsAvailable = true, IsEligibleForAutoAssign = true, MaxActiveTickets = supportCapacity }
+                SupportProfile = new SupportProfile
+                {
+                    UserId = 11, IsAvailable = true, IsEligibleForAutoAssign = true, MaxActiveTickets = supportCapacity,
+                    Skills = Enum.GetValues<TicketCategory>().Select(c => new SupportMemberSkill { Category = c }).ToList()
+                }
             }
         );
 

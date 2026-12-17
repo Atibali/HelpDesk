@@ -34,19 +34,31 @@ public sealed class SupportEligibilityServiceTests
             {
                 Id = 10, EmployeeCode = "S1", FullName = "Support A", Email = "s1@helpdesk.local", PasswordHash = "x",
                 RoleId = (int)UserRole.SupportTeam, DepartmentId = 1, IsActive = true,
-                SupportProfile = new SupportProfile { UserId = 10, IsAvailable = true, IsEligibleForAutoAssign = true, MaxActiveTickets = 2 }
+                SupportProfile = new SupportProfile
+                {
+                    UserId = 10, IsAvailable = true, IsEligibleForAutoAssign = true, MaxActiveTickets = 2,
+                    Skills = [new SupportMemberSkill { Category = TicketCategory.Hardware }]
+                }
             },
             new User
             {
                 Id = 11, EmployeeCode = "S2", FullName = "Support B", Email = "s2@helpdesk.local", PasswordHash = "x",
                 RoleId = (int)UserRole.SupportTeam, DepartmentId = 1, IsActive = true,
-                SupportProfile = new SupportProfile { UserId = 11, IsAvailable = true, IsEligibleForAutoAssign = true, MaxActiveTickets = 2, SpecialtyCategory = TicketCategory.Network }
+                SupportProfile = new SupportProfile
+                {
+                    UserId = 11, IsAvailable = true, IsEligibleForAutoAssign = true, MaxActiveTickets = 2, SpecialtyCategory = TicketCategory.Network,
+                    Skills = [new SupportMemberSkill { Category = TicketCategory.Network }]
+                }
             },
             new User
             {
                 Id = 12, EmployeeCode = "S3", FullName = "Support C (Off)", Email = "s3@helpdesk.local", PasswordHash = "x",
                 RoleId = (int)UserRole.SupportTeam, DepartmentId = 1, IsActive = true,
-                SupportProfile = new SupportProfile { UserId = 12, IsAvailable = false, IsEligibleForAutoAssign = true, MaxActiveTickets = 3 }
+                SupportProfile = new SupportProfile
+                {
+                    UserId = 12, IsAvailable = false, IsEligibleForAutoAssign = true, MaxActiveTickets = 3,
+                    Skills = [new SupportMemberSkill { Category = TicketCategory.Network }]
+                }
             }
         );
 
@@ -191,5 +203,35 @@ public sealed class SupportEligibilityServiceTests
         var result = await sut.GetMyDashboardAsync(1);
         Assert.False(result.Succeeded);
         Assert.Equal(ServiceErrorType.NotFound, result.ErrorType);
+    }
+
+    [Fact]
+    public async Task UpdateMemberConfigAsync_UpdatesMultipleSkillsAndCrossDepartmentPermission()
+    {
+        await using var db = CreateDb();
+        var sut = new SupportEligibilityService(db);
+
+        var updated = await sut.UpdateMemberConfigAsync(10, new UpdateSupportMemberConfigRequest
+        {
+            IsAvailable = true,
+            IsEligibleForAutoAssign = true,
+            MaxActiveTickets = 4,
+            SkillCategories = [TicketCategory.Hardware, TicketCategory.Software],
+            CanHandleCrossDepartment = false
+        });
+
+        Assert.True(updated.Succeeded);
+        Assert.Equal(4, updated.Data!.MaxActiveTickets);
+        Assert.False(updated.Data.CanHandleCrossDepartment);
+        Assert.Equal(["Hardware", "Software"], updated.Data.SkillCategories);
+        Assert.True(updated.Data.IsCurrentlyEligible);
+
+        var hardwareCandidates = await sut.GetEligibleCandidatesAsync(TicketCategory.Hardware, departmentId: 1);
+        Assert.Single(hardwareCandidates);
+        Assert.Equal(10, hardwareCandidates[0].UserId);
+
+        // Cross-department query for Hardware from Dept 2 excludes User 10 because CanHandleCrossDepartment is false
+        var crossDeptHardware = await sut.GetEligibleCandidatesAsync(TicketCategory.Hardware, departmentId: 2);
+        Assert.Empty(crossDeptHardware);
     }
 }

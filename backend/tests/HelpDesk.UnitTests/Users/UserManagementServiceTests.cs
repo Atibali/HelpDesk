@@ -45,7 +45,9 @@ public sealed class UserManagementServiceTests
             Password = "Password123!",
             RoleId = (int)UserRole.SupportTeam,
             DepartmentId = 1,
-            MaxActiveTickets = 5
+            MaxActiveTickets = 5,
+            SkillCategories = [TicketCategory.Hardware, TicketCategory.Network],
+            CanHandleCrossDepartment = false
         });
 
         Assert.True(result.Succeeded);
@@ -54,6 +56,8 @@ public sealed class UserManagementServiceTests
         Assert.Equal("sam.support@helpdesk.local", result.Data.Email);
         Assert.Equal(5, result.Data.SupportMaxActiveTickets);
         Assert.True(result.Data.SupportIsAvailable);
+        Assert.Equal(["Hardware", "Network"], result.Data.SupportSkillCategories);
+        Assert.False(result.Data.SupportCanHandleCrossDepartment);
     }
 
     [Fact]

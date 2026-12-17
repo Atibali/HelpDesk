@@ -103,7 +103,11 @@ public sealed class ReportingHeadServiceTests
             {
                 Id = 5, EmployeeCode = "SUP", FullName = "Alex Support", Email = "sup@helpdesk.local", PasswordHash = "x",
                 RoleId = (int)UserRole.SupportTeam, DepartmentId = 1, IsActive = true,
-                SupportProfile = new SupportProfile { UserId = 5, IsAvailable = true, IsEligibleForAutoAssign = true, MaxActiveTickets = 3 }
+                SupportProfile = new SupportProfile
+                {
+                    UserId = 5, IsAvailable = true, IsEligibleForAutoAssign = true, MaxActiveTickets = 3,
+                    Skills = Enum.GetValues<TicketCategory>().Select(c => new SupportMemberSkill { Category = c }).ToList()
+                }
             },
             new User { Id = 6, EmployeeCode = "H-UNASSIGNED", FullName = "Other Eng Head", Email = "h2.eng@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.ReportingHead, DepartmentId = 2, IsActive = true },
             new User { Id = 7, EmployeeCode = "H-IT", FullName = "IT Head", Email = "h.it@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.ReportingHead, DepartmentId = 1, IsActive = true }

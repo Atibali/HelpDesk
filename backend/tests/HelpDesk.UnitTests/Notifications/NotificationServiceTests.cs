@@ -50,7 +50,11 @@ public sealed class NotificationServiceTests
             {
                 Id = 2, EmployeeCode = "SUP1", FullName = "Alex Support", Email = "sup@helpdesk.local", PasswordHash = "x",
                 RoleId = (int)UserRole.SupportTeam, DepartmentId = 2, IsActive = true,
-                SupportProfile = new SupportProfile { UserId = 2, IsAvailable = true, IsEligibleForAutoAssign = true, MaxActiveTickets = 3 }
+                SupportProfile = new SupportProfile
+                {
+                    UserId = 2, IsAvailable = true, IsEligibleForAutoAssign = true, MaxActiveTickets = 3,
+                    Skills = Enum.GetValues<TicketCategory>().Select(c => new SupportMemberSkill { Category = c }).ToList()
+                }
             },
             new User { Id = 3, EmployeeCode = "HED1", FullName = "Morgan Head", Email = "head@helpdesk.local", PasswordHash = "x", RoleId = (int)UserRole.ReportingHead, DepartmentId = 2, IsActive = true }
         );
