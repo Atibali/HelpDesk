@@ -48,6 +48,10 @@ export interface ReportingHeadTicket {
   canClose: boolean;
   reviewedByUserId?: number | null;
   requiresReportingHeadResolution?: boolean;
+  isQueuedForAssignment?: boolean;
+  assignmentState?: string;
+  assignedToDepartmentName?: string | null;
+  isCrossDepartmentAssigned?: boolean;
 }
 
 export interface ReportingHeadDashboard {

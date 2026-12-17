@@ -46,8 +46,9 @@ export class SupportCapacityComponent implements OnInit {
   protected readonly editingMember = signal<SupportMemberStatus | null>(null);
   protected editAvailable = true;
   protected editEligible = true;
+  protected editCrossDepartment = true;
   protected editMaxTickets = 3;
-  protected editSpecialty: TicketCategory | '' = '';
+  protected editSkills: TicketCategory[] = [];
 
   protected readonly categories: TicketCategory[] = ['Hardware', 'Software', 'Network', 'Access'];
 
@@ -150,10 +151,43 @@ export class SupportCapacityComponent implements OnInit {
     this.editingMember.set(member);
     this.editAvailable = member.isAvailable;
     this.editEligible = member.isEligibleForAutoAssign;
+    this.editCrossDepartment = member.canHandleCrossDepartment ?? true;
     this.editMaxTickets = member.maxActiveTickets;
-    this.editSpecialty = (member.specialtyCategory as TicketCategory | null) ?? '';
+
+    if (member.skillCategories) {
+      this.editSkills = member.skillCategories.filter((c): c is TicketCategory =>
+        this.categories.includes(c as TicketCategory)
+      );
+    } else if (
+      member.specialtyCategory &&
+      this.categories.includes(member.specialtyCategory as TicketCategory)
+    ) {
+      this.editSkills = [member.specialtyCategory as TicketCategory];
+    } else {
+      this.editSkills = [];
+    }
+
     this.errorMessage.set(null);
     this.successMessage.set(null);
+  }
+
+  protected hasEditSkill(cat: TicketCategory): boolean {
+    return this.editSkills.includes(cat);
+  }
+
+  protected toggleEditSkill(cat: TicketCategory): void {
+    if (this.editSkills.includes(cat)) {
+      this.editSkills = this.editSkills.filter((c) => c !== cat);
+    } else {
+      this.editSkills = this.categories.filter((c) => c === cat || this.editSkills.includes(c));
+    }
+  }
+
+  protected memberSkills(member: SupportMemberStatus): string[] {
+    if (member.skillCategories) {
+      return member.skillCategories;
+    }
+    return member.specialtyCategory ? [String(member.specialtyCategory)] : [];
   }
 
   protected closeEditMember(): void {
@@ -202,7 +236,9 @@ export class SupportCapacityComponent implements OnInit {
         isAvailable: this.editAvailable,
         isEligibleForAutoAssign: this.editEligible,
         maxActiveTickets: Number(this.editMaxTickets),
-        specialtyCategory: this.editSpecialty ? this.editSpecialty : null
+        specialtyCategory: this.editSkills[0] ?? null,
+        skillCategories: [...this.editSkills],
+        canHandleCrossDepartment: this.editCrossDepartment
       })
       .subscribe({
         next: (res) => {

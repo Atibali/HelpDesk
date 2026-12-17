@@ -5,16 +5,19 @@ export interface SupportMemberStatus {
   employeeCode: string;
   fullName: string;
   email: string;
+  departmentId?: number | null;
   departmentName: string | null;
   isUserActive: boolean;
   isAvailable: boolean;
   isEligibleForAutoAssign: boolean;
+  canHandleCrossDepartment?: boolean;
   maxActiveTickets: number;
   activeTicketCount: number;
   remainingCapacity: number;
   isCurrentlyEligible: boolean;
   eligibilityReason: string;
   specialtyCategory: TicketCategory | string | null;
+  skillCategories?: (TicketCategory | string)[] | null;
   lastAssignedAtUtc: string | null;
 }
 
@@ -37,6 +40,8 @@ export interface UpdateSupportMemberConfigRequest {
   isEligibleForAutoAssign: boolean;
   maxActiveTickets: number;
   specialtyCategory: TicketCategory | null;
+  skillCategories?: TicketCategory[] | null;
+  canHandleCrossDepartment?: boolean;
 }
 
 export interface UpdateSupportSettingsRequest {

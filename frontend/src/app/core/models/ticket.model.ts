@@ -97,6 +97,8 @@ export interface TicketListItem {
   reviewedAtUtc?: string | null;
   reviewRemarks?: string | null;
   requiresReportingHeadResolution?: boolean;
+  assignedToDepartmentName?: string | null;
+  isCrossDepartmentAssigned?: boolean;
 }
 
 export type ReviewStatus = 'NotRequired' | 'Pending' | 'Approved' | 'Rejected';
@@ -167,6 +169,8 @@ export interface TicketDetail {
   reportingHeadName?: string | null;
   requiresReportingHeadResolution?: boolean;
   approvalHistory?: TicketApprovalHistoryItem[];
+  assignedToDepartmentName?: string | null;
+  isCrossDepartmentAssigned?: boolean;
 }
 
 export interface UpdateTicketRequest {

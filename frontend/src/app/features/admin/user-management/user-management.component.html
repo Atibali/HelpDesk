@@ -106,6 +106,9 @@
                     @if (user.supportMaxActiveTickets) {
                       <div class="secondary-cell">Cap: {{ user.supportMaxActiveTickets }}</div>
                     }
+                    @if ((user.supportSkillCategories?.length ?? 0) > 0) {
+                      <div class="secondary-cell">Skills: {{ user.supportSkillCategories?.join(', ') }}</div>
+                    }
                   </td>
                   <td>{{ user.departmentName ?? '—' }}</td>
                   <td>
@@ -262,6 +265,31 @@
             <label for="maxActive">Active Ticket Capacity</label>
             <input id="maxActive" type="number" min="1" max="50" formControlName="maxActiveTickets" />
           </div>
+
+          <div class="field">
+            <label>Technical Skills (Categories)</label>
+            <div class="skills-grid">
+              @for (cat of categories; track cat) {
+                <label class="checkbox-row">
+                  <input
+                    type="checkbox"
+                    [checked]="hasSkill(cat)"
+                    (change)="toggleSkill(cat)"
+                  />
+                  <span>{{ cat }}</span>
+                </label>
+              }
+            </div>
+          </div>
+
+          <label class="checkbox-row">
+            <input
+              type="checkbox"
+              [checked]="canHandleCrossDepartment"
+              (change)="canHandleCrossDepartment = $any($event.target).checked"
+            />
+            <span>Allow cross-department ticket fallback</span>
+          </label>
         }
 
         <label class="checkbox-row">

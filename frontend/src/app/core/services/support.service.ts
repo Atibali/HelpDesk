@@ -25,10 +25,13 @@ export class SupportService {
     return this.http.get<ApiResponse<SupportOverview>>(this.supportUrl);
   }
 
-  getEligible(category?: TicketCategory): Observable<ApiResponse<SupportMemberStatus[]>> {
+  getEligible(category?: TicketCategory, departmentId?: number): Observable<ApiResponse<SupportMemberStatus[]>> {
     let params = new HttpParams();
     if (category) {
       params = params.set('category', category);
+    }
+    if (departmentId !== undefined && departmentId !== null) {
+      params = params.set('departmentId', departmentId);
     }
     return this.http.get<ApiResponse<SupportMemberStatus[]>>(`${this.supportUrl}/eligible`, { params });
   }

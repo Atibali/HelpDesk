@@ -148,7 +148,15 @@
                     <span class="assign-pill rejected">Rejected by</span>
                   } @else if (ticket.assignedToName) {
                     <div class="primary-cell">{{ ticket.assignedToName }}</div>
-                    <span class="assign-pill assigned">{{ ticket.assignmentState || 'Assigned' }}</span>
+                    <div class="assign-meta">
+                      <span class="assign-pill assigned">{{ ticket.assignmentState || 'Assigned' }}</span>
+                      @if (ticket.assignedToDepartmentName) {
+                        <span class="secondary-cell">{{ ticket.assignedToDepartmentName }}</span>
+                      }
+                      @if (ticket.isCrossDepartmentAssigned) {
+                        <span class="cross-dept-pill">Cross-Dept</span>
+                      }
+                    </div>
                   } @else if (ticket.isQueuedForAssignment) {
                     <span class="assign-pill queued">Queued</span>
                   } @else {

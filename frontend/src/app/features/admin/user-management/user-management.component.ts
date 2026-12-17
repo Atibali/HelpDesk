@@ -42,6 +42,10 @@ export class UserManagementComponent implements OnInit {
   protected readonly departments = signal<DepartmentItem[]>([]);
   protected readonly currentUserId = computed(() => this.authService.currentUser()?.id ?? 0);
 
+  protected readonly categories = ['Hardware', 'Software', 'Network', 'Access'] as const;
+  protected selectedSkills: string[] = [];
+  protected canHandleCrossDepartment = true;
+
   // Filters
   protected searchTerm = '';
   protected selectedRoleId: number | null = null;
@@ -173,6 +177,8 @@ export class UserManagementComponent implements OnInit {
     this.editingUser.set(null);
     this.modalError.set(null);
     const defaultDept = this.departments().find((d) => d.isActive)?.id ?? null;
+    this.selectedSkills = [];
+    this.canHandleCrossDepartment = true;
     this.userForm.reset({
       employeeCode: '',
       fullName: '',
@@ -191,6 +197,8 @@ export class UserManagementComponent implements OnInit {
   protected openEditUser(user: UserListItem): void {
     this.editingUser.set(user);
     this.modalError.set(null);
+    this.selectedSkills = [...(user.supportSkillCategories ?? [])];
+    this.canHandleCrossDepartment = user.supportCanHandleCrossDepartment ?? true;
     this.userForm.reset({
       employeeCode: user.employeeCode,
       fullName: user.fullName,
@@ -204,6 +212,18 @@ export class UserManagementComponent implements OnInit {
     this.userForm.controls.password.clearValidators();
     this.userForm.controls.password.updateValueAndValidity();
     this.userModalOpen.set(true);
+  }
+
+  protected hasSkill(cat: string): boolean {
+    return this.selectedSkills.includes(cat);
+  }
+
+  protected toggleSkill(cat: string): void {
+    if (this.selectedSkills.includes(cat)) {
+      this.selectedSkills = this.selectedSkills.filter((c) => c !== cat);
+    } else {
+      this.selectedSkills = this.categories.filter((c) => c === cat || this.selectedSkills.includes(c));
+    }
   }
 
   protected closeUserModal(): void {
@@ -225,6 +245,8 @@ export class UserManagementComponent implements OnInit {
     const roleId = Number(raw.roleId);
     const departmentId = raw.departmentId ? Number(raw.departmentId) : null;
     const maxActiveTickets = roleId === SUPPORT_ROLE_ID ? Number(raw.maxActiveTickets) : null;
+    const skillCategories = roleId === SUPPORT_ROLE_ID ? [...this.selectedSkills] : null;
+    const canHandleCrossDepartment = roleId === SUPPORT_ROLE_ID ? this.canHandleCrossDepartment : null;
 
     const editing = this.editingUser();
     const request$ = editing
@@ -235,7 +257,9 @@ export class UserManagementComponent implements OnInit {
           roleId,
           departmentId,
           isActive: raw.isActive,
-          maxActiveTickets
+          maxActiveTickets,
+          skillCategories,
+          canHandleCrossDepartment
         })
       : this.userService.createUser({
           employeeCode: raw.employeeCode.trim(),
@@ -245,7 +269,9 @@ export class UserManagementComponent implements OnInit {
           roleId,
           departmentId,
           isActive: raw.isActive,
-          maxActiveTickets
+          maxActiveTickets,
+          skillCategories,
+          canHandleCrossDepartment
         });
 
     request$.subscribe({

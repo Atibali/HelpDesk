@@ -389,11 +389,20 @@
               <dd>
                 @if (t.assignedToName) {
                   {{ t.assignedToName }}
+                  @if (t.assignedToDepartmentName) {
+                    <span class="meta-sub"> ({{ t.assignedToDepartmentName }})</span>
+                  }
+                  @if (t.isCrossDepartmentAssigned) {
+                    <span class="cross-dept-badge">Cross-Dept Fallback</span>
+                  }
                   @if (t.assignedAtUtc) {
-                    <span class="meta-sub"> • {{ t.assignedAtUtc | date: 'short' }}</span>
+                    <div class="meta-sub">Assigned {{ t.assignedAtUtc | date: 'short' }}</div>
                   }
                 } @else if (t.isQueuedForAssignment) {
                   Waiting in queue @if (t.queuePosition) { (Position #{{ t.queuePosition }}) }
+                  @if (t.queuedAtUtc) {
+                    <div class="meta-sub">Queued {{ t.queuedAtUtc | date: 'short' }}</div>
+                  }
                 } @else if (t.reviewStatus === 'Rejected') {
                   Not assigned (rejected)
                 } @else if (

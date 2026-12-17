@@ -164,7 +164,17 @@
                     } @else if (ticket.reviewStatus === 'Rejected' && ticket.reviewedByName) {
                       Rejected by {{ ticket.reviewedByName }}
                     } @else if (ticket.assignedToName) {
-                      {{ ticket.assignedToName }}
+                      <div>{{ ticket.assignedToName }}</div>
+                      @if (ticket.assignedToDepartmentName) {
+                        <div class="meta-sub">
+                          <span>{{ ticket.assignedToDepartmentName }}</span>
+                          @if (ticket.isCrossDepartmentAssigned) {
+                            <span>· Cross-Dept Fallback</span>
+                          }
+                        </div>
+                      }
+                    } @else if (ticket.isQueuedForAssignment) {
+                      <span class="badge">Queued for Support</span>
                     } @else {
                       Unassigned
                     }

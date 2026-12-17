@@ -71,8 +71,10 @@
             <thead>
               <tr>
                 <th>Support Member</th>
+                <th>Department</th>
                 <th>Workload</th>
-                <th>Specialty</th>
+                <th>Technical Skills</th>
+                <th>Cross-Dept</th>
                 <th>Available</th>
                 <th>Auto-Assign</th>
                 <th>Eligibility</th>
@@ -86,11 +88,23 @@
                     <div class="primary-cell">{{ m.fullName }}</div>
                     <div class="secondary-cell">{{ m.employeeCode }} • {{ m.email }}</div>
                   </td>
+                  <td>{{ m.departmentName ?? '—' }}</td>
                   <td>
                     <strong>{{ m.activeTicketCount }} / {{ m.maxActiveTickets }}</strong>
                     <div class="secondary-cell">{{ m.remainingCapacity }} slot(s) free</div>
                   </td>
-                  <td>{{ m.specialtyCategory ?? 'General' }}</td>
+                  <td>
+                    @if (memberSkills(m).length === 0) {
+                      <span class="secondary-cell warn-text">No skills configured</span>
+                    } @else {
+                      <div class="skill-pills">
+                        @for (skill of memberSkills(m); track skill) {
+                          <span class="skill-pill">{{ skill }}</span>
+                        }
+                      </div>
+                    }
+                  </td>
+                  <td>{{ (m.canHandleCrossDepartment ?? true) ? 'Allowed' : 'Own Dept Only' }}</td>
                   <td>{{ m.isAvailable ? 'Yes' : 'No' }}</td>
                   <td>{{ m.isEligibleForAutoAssign ? 'Enabled' : 'Disabled' }}</td>
                   <td>
@@ -119,6 +133,9 @@
               Medium: {{ q.mediumQueuedCount }} • Low: {{ q.lowQueuedCount }}
             </p>
           </div>
+          <button type="button" class="btn-secondary" [disabled]="loading()" (click)="loadData()">
+            Refresh Queue
+          </button>
         </div>
 
         @if (q.queuedTickets.length === 0) {
@@ -235,6 +252,22 @@
           <div class="stat-value">{{ me.remainingCapacity }}</div>
         </div>
         <div>
+          <span class="stat-label">Technical Skills</span>
+          <div class="stat-value-sm">
+            @if (memberSkills(me).length === 0) {
+              None configured
+            } @else {
+              {{ memberSkills(me).join(', ') }}
+            }
+          </div>
+        </div>
+        <div>
+          <span class="stat-label">Department Scope</span>
+          <div class="stat-value-sm">
+            {{ (me.canHandleCrossDepartment ?? true) ? 'Own Dept + Cross-Dept Fallback' : 'Own Department Only' }}
+          </div>
+        </div>
+        <div>
           <span class="stat-label">Auto-Assign Policy</span>
           <div class="stat-value-sm">{{ me.isEligibleForAutoAssign ? 'Eligible' : 'Paused by Admin' }}</div>
         </div>
@@ -273,14 +306,25 @@
         </div>
 
         <div class="field">
-          <label for="specCat">Specialty Category</label>
-          <select id="specCat" [(ngModel)]="editSpecialty">
-            <option value="">General (All Categories)</option>
+          <label>Technical Skills (Categories)</label>
+          <div class="skills-grid">
             @for (cat of categories; track cat) {
-              <option [value]="cat">{{ cat }}</option>
+              <label class="checkbox-inline">
+                <input
+                  type="checkbox"
+                  [checked]="hasEditSkill(cat)"
+                  (change)="toggleEditSkill(cat)"
+                />
+                <span>{{ cat }}</span>
+              </label>
             }
-          </select>
+          </div>
         </div>
+
+        <label class="checkbox-inline">
+          <input type="checkbox" [(ngModel)]="editCrossDepartment" />
+          <span>Allow cross-department fallback assignments</span>
+        </label>
 
         <label class="checkbox-inline">
           <input type="checkbox" [(ngModel)]="editAvailable" />

@@ -29,6 +29,8 @@ export interface UserListItem {
   createdAtUtc: string;
   supportMaxActiveTickets: number | null;
   supportIsAvailable: boolean | null;
+  supportSkillCategories?: string[] | null;
+  supportCanHandleCrossDepartment?: boolean | null;
 }
 
 export interface UserFilter {
@@ -59,6 +61,8 @@ export interface CreateUserRequest {
   departmentId: number | null;
   isActive: boolean;
   maxActiveTickets?: number | null;
+  skillCategories?: string[] | null;
+  canHandleCrossDepartment?: boolean | null;
 }
 
 export interface UpdateUserRequest {
@@ -69,6 +73,8 @@ export interface UpdateUserRequest {
   departmentId: number | null;
   isActive: boolean;
   maxActiveTickets?: number | null;
+  skillCategories?: string[] | null;
+  canHandleCrossDepartment?: boolean | null;
 }
 
 export interface CreateDepartmentRequest {

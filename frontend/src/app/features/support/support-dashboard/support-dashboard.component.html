@@ -6,9 +6,17 @@
       <div class="hero-info">
         <div class="eyebrow">
           <span>{{ data.profile.employeeCode }}</span>
-          @if (data.profile.specialtyCategory) {
-            <span class="specialty-tag">Specialty: {{ data.profile.specialtyCategory }}</span>
+          @if (data.profile.departmentName) {
+            <span class="specialty-tag">{{ data.profile.departmentName }}</span>
           }
+          @if ((data.profile.skillCategories?.length ?? 0) > 0) {
+            <span class="specialty-tag">Skills: {{ data.profile.skillCategories?.join(', ') }}</span>
+          } @else if (data.profile.specialtyCategory) {
+            <span class="specialty-tag">Skill: {{ data.profile.specialtyCategory }}</span>
+          }
+          <span class="specialty-tag">
+            {{ (data.profile.canHandleCrossDepartment ?? true) ? 'Cross-Dept Enabled' : 'Own Dept Only' }}
+          </span>
           <span
             class="eligibility-pill"
             [class.eligible]="data.profile.isCurrentlyEligible"
