@@ -12,6 +12,7 @@ public interface IHelpDeskDbContext
     DbSet<Department> Departments { get; }
     DbSet<User> Users { get; }
     DbSet<SupportProfile> SupportProfiles { get; }
+    DbSet<SupportMemberSkill> SupportMemberSkills { get; }
     DbSet<Ticket> Tickets { get; }
     DbSet<TicketAttachment> TicketAttachments { get; }
     DbSet<TicketComment> TicketComments { get; }
@@ -21,4 +22,8 @@ public interface IHelpDeskDbContext
     DbSet<SystemSetting> SystemSettings { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+
+    Task<T> ExecuteInSerializableTransactionAsync<T>(
+        Func<CancellationToken, Task<T>> action,
+        CancellationToken cancellationToken = default);
 }

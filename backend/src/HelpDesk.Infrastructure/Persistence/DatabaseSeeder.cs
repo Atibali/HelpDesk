@@ -99,17 +99,27 @@ public static class DatabaseSeeder
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        // Ensure seeded support user has a SupportProfile and ENG department points to ReportingHead.
+        // Ensure seeded support user has a SupportProfile with technical skills and ENG department points to ReportingHead.
         var supportUser = createdUsers.FirstOrDefault(u => u.RoleId == (int)UserRole.SupportTeam);
         if (supportUser is not null && !await dbContext.SupportProfiles.AnyAsync(sp => sp.UserId == supportUser.Id, cancellationToken))
         {
+            var now = DateTime.UtcNow;
             dbContext.SupportProfiles.Add(new SupportProfile
             {
                 UserId = supportUser.Id,
                 IsAvailable = true,
                 IsEligibleForAutoAssign = true,
+                CanHandleCrossDepartment = true,
                 MaxActiveTickets = 3,
-                CreatedAtUtc = DateTime.UtcNow
+                SpecialtyCategory = TicketCategory.Hardware,
+                CreatedAtUtc = now,
+                Skills = Enum.GetValues<TicketCategory>()
+                    .Select(cat => new SupportMemberSkill
+                    {
+                        Category = cat,
+                        CreatedAtUtc = now
+                    })
+                    .ToList()
             });
         }
 

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using HelpDesk.Domain.Enums;
 
 namespace HelpDesk.Application.Features.Users;
 
@@ -17,7 +18,9 @@ public sealed record UserListItemDto(
     DateTime? LastLoginAtUtc,
     DateTime CreatedAtUtc,
     int? SupportMaxActiveTickets,
-    bool? SupportIsAvailable);
+    bool? SupportIsAvailable,
+    IReadOnlyList<string>? SupportSkillCategories = null,
+    bool? SupportCanHandleCrossDepartment = null);
 
 public sealed class UserFilterQuery
 {
@@ -58,6 +61,10 @@ public sealed class CreateUserRequest
 
     [Range(1, 50, ErrorMessage = "Max active tickets must be between 1 and 50.")]
     public int? MaxActiveTickets { get; set; }
+
+    public List<TicketCategory>? SkillCategories { get; set; }
+
+    public bool? CanHandleCrossDepartment { get; set; }
 }
 
 public sealed class UpdateUserRequest
@@ -84,6 +91,10 @@ public sealed class UpdateUserRequest
 
     [Range(1, 50, ErrorMessage = "Max active tickets must be between 1 and 50.")]
     public int? MaxActiveTickets { get; set; }
+
+    public List<TicketCategory>? SkillCategories { get; set; }
+
+    public bool? CanHandleCrossDepartment { get; set; }
 }
 
 public sealed class UpdateUserStatusRequest

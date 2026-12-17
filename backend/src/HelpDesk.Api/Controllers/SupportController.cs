@@ -29,9 +29,10 @@ public sealed class SupportController(
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<SupportMemberStatusDto>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetEligible(
         [FromQuery] TicketCategory? category,
+        [FromQuery] int? departmentId,
         CancellationToken cancellationToken)
     {
-        var candidates = await supportService.GetEligibleCandidatesAsync(category, cancellationToken);
+        var candidates = await supportService.GetEligibleCandidatesAsync(category, departmentId, cancellationToken);
         return Ok(new ApiResponse<IReadOnlyList<SupportMemberStatusDto>>(true, "Eligible support members retrieved.", candidates));
     }
 

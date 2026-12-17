@@ -19,7 +19,10 @@ public sealed record SupportMemberStatusDto(
     bool IsCurrentlyEligible,
     string EligibilityReason,
     string? SpecialtyCategory,
-    DateTime? LastAssignedAtUtc);
+    DateTime? LastAssignedAtUtc,
+    int? DepartmentId = null,
+    IReadOnlyList<string>? SkillCategories = null,
+    bool CanHandleCrossDepartment = true);
 
 public sealed record SupportCapacitySummaryDto(
     int TotalMembers,
@@ -47,6 +50,10 @@ public sealed class UpdateSupportMemberConfigRequest
     public int MaxActiveTickets { get; set; } = 3;
 
     public TicketCategory? SpecialtyCategory { get; set; }
+
+    public List<TicketCategory>? SkillCategories { get; set; }
+
+    public bool? CanHandleCrossDepartment { get; set; }
 }
 
 public sealed class UpdateSupportSettingsRequest

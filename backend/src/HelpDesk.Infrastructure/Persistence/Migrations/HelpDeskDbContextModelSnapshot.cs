@@ -223,6 +223,35 @@ namespace HelpDesk.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("HelpDesk.Domain.Entities.SupportMemberSkill", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<int>("SupportProfileId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SupportProfileId", "Category")
+                        .IsUnique();
+
+                    b.ToTable("SupportMemberSkills", (string)null);
+                });
+
             modelBuilder.Entity("HelpDesk.Domain.Entities.SupportProfile", b =>
                 {
                     b.Property<int>("Id")
@@ -230,6 +259,11 @@ namespace HelpDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("int");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("CanHandleCrossDepartment")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .ValueGeneratedOnAdd()
@@ -808,6 +842,17 @@ namespace HelpDesk.Infrastructure.Persistence.Migrations
                     b.Navigation("Ticket");
                 });
 
+            modelBuilder.Entity("HelpDesk.Domain.Entities.SupportMemberSkill", b =>
+                {
+                    b.HasOne("HelpDesk.Domain.Entities.SupportProfile", "SupportProfile")
+                        .WithMany("Skills")
+                        .HasForeignKey("SupportProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SupportProfile");
+                });
+
             modelBuilder.Entity("HelpDesk.Domain.Entities.SupportProfile", b =>
                 {
                     b.HasOne("HelpDesk.Domain.Entities.User", "User")
@@ -985,6 +1030,11 @@ namespace HelpDesk.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HelpDesk.Domain.Entities.Role", b =>
                 {
                     b.Navigation("Users");
+                });
+
+            modelBuilder.Entity("HelpDesk.Domain.Entities.SupportProfile", b =>
+                {
+                    b.Navigation("Skills");
                 });
 
             modelBuilder.Entity("HelpDesk.Domain.Entities.Ticket", b =>

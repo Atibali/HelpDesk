@@ -21,6 +21,9 @@ public sealed class SupportProfileConfiguration : IEntityTypeConfiguration<Suppo
         builder.Property(sp => sp.IsEligibleForAutoAssign)
             .HasDefaultValue(true);
 
+        builder.Property(sp => sp.CanHandleCrossDepartment)
+            .HasDefaultValue(true);
+
         builder.Property(sp => sp.MaxActiveTickets)
             .HasDefaultValue(3);
 

@@ -9,13 +9,40 @@ namespace HelpDesk.Application.Features.Support;
 
 public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITicketAssignmentService
 {
+    private static readonly SemaphoreSlim AssignmentGate = new(1, 1);
+
     private sealed class CandidateState
     {
         public required User User { get; init; }
-        public required SupportProfile Profile { get; init; }
+        public SupportProfile? Profile { get; init; }
+        public required IReadOnlyList<TicketCategory> Skills { get; init; }
+        public int? DepartmentId { get; init; }
+        public string? DepartmentName { get; init; }
+        public bool CanHandleCrossDepartment { get; init; }
         public int ActiveCount { get; set; }
         public int MaxCapacity { get; init; }
         public DateTime? LastAssignedAtUtc { get; set; }
+        public int AssignSequence { get; set; }
+
+        public bool HasSkill(TicketCategory category) => Skills.Contains(category);
+    }
+
+    /// <summary>
+    /// Serializes assignment critical sections across concurrent requests in the same application instance.
+    /// </summary>
+    public static async Task<T> ExecuteWithAssignmentLockAsync<T>(
+        Func<Task<T>> action,
+        CancellationToken cancellationToken = default)
+    {
+        await AssignmentGate.WaitAsync(cancellationToken);
+        try
+        {
+            return await action();
+        }
+        finally
+        {
+            AssignmentGate.Release();
+        }
     }
 
     public async Task<bool> TryAssignTicketAsync(
@@ -25,6 +52,16 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
         CancellationToken cancellationToken = default)
     {
         if (ticket.ReviewStatus is not (ReviewStatus.Approved or ReviewStatus.NotRequired))
+        {
+            return false;
+        }
+
+        if (ticket.Status is TicketStatus.Resolved or TicketStatus.Closed)
+        {
+            return false;
+        }
+
+        if (!isReassignment && ticket.AssignedToUserId.HasValue)
         {
             return false;
         }
@@ -39,24 +76,35 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
         }
 
         var candidates = await LoadEligibleCandidatesAsync(defaultCap, excludeTicketId: ticket.Id, cancellationToken);
-        var chosen = SelectBestCandidate(candidates, ticket.Category);
+        var (chosen, isCrossDepartment) = SelectBestCandidate(candidates, ticket.DepartmentId, ticket.Category);
 
         if (chosen is null)
         {
-            QueueTicket(ticket, "No eligible support member has available capacity.", nowUtc);
+            QueueTicket(ticket, BuildNoCandidateReason(ticket), nowUtc);
             return false;
         }
 
-        ApplyAssignment(ticket, chosen, previousAssignedUserId, isReassignment, nowUtc);
+        ApplyAssignment(ticket, chosen, previousAssignedUserId, isReassignment, isCrossDepartment, nowUtc);
         return true;
     }
 
     public async Task<ServiceResult<QueueProcessResultDto>> ProcessWaitingQueueAsync(
         CancellationToken cancellationToken = default)
     {
+        return await ExecuteWithAssignmentLockAsync(
+            () => dbContext.ExecuteInSerializableTransactionAsync(
+                ct => ProcessWaitingQueueCoreAsync(ct),
+                cancellationToken),
+            cancellationToken);
+    }
+
+    private async Task<ServiceResult<QueueProcessResultDto>> ProcessWaitingQueueCoreAsync(
+        CancellationToken cancellationToken)
+    {
         var (defaultCap, autoAssignEnabled) = await LoadSettingsAsync(cancellationToken);
 
         var queuedTickets = await dbContext.Tickets
+            .Include(t => t.Department)
             .Where(t => t.IsQueuedForAssignment &&
                         t.AssignedToUserId == null &&
                         (t.ReviewStatus == ReviewStatus.Approved || t.ReviewStatus == ReviewStatus.NotRequired) &&
@@ -64,6 +112,7 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
                         t.Status != TicketStatus.Closed)
             .OrderByDescending(t => (int)t.Priority)
             .ThenBy(t => t.QueuedAtUtc ?? t.CreatedAtUtc)
+            .ThenBy(t => t.CreatedAtUtc)
             .ThenBy(t => t.Id)
             .ToListAsync(cancellationToken);
 
@@ -77,18 +126,22 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
         var candidates = await LoadEligibleCandidatesAsync(defaultCap, excludeTicketId: null, cancellationToken);
         var nowUtc = DateTime.UtcNow;
         var assignedCount = 0;
+        var sequenceCounter = 0;
 
         foreach (var ticket in queuedTickets)
         {
-            var chosen = SelectBestCandidate(candidates, ticket.Category);
+            var (chosen, isCrossDepartment) = SelectBestCandidate(candidates, ticket.DepartmentId, ticket.Category);
             if (chosen is null)
             {
-                break;
+                // Continue evaluating remaining queued tickets; another ticket may match a different department or skill.
+                continue;
             }
 
-            ApplyAssignment(ticket, chosen, previousAssignedUserId: null, isReassignment: false, nowUtc);
+            var assignTime = nowUtc.AddTicks(assignedCount);
+            ApplyAssignment(ticket, chosen, previousAssignedUserId: null, isReassignment: false, isCrossDepartment, assignTime);
             chosen.ActiveCount += 1;
-            chosen.LastAssignedAtUtc = nowUtc;
+            chosen.LastAssignedAtUtc = assignTime;
+            chosen.AssignSequence = ++sequenceCounter;
             assignedCount += 1;
         }
 
@@ -100,7 +153,7 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
         var remaining = queuedTickets.Count - assignedCount;
         var message = assignedCount > 0
             ? $"Assigned {assignedCount} queued ticket(s). {remaining} remaining in queue."
-            : "No eligible support members have capacity right now.";
+            : "No eligible support members match queued tickets with available capacity right now.";
 
         return ServiceResult<QueueProcessResultDto>.Ok(
             new QueueProcessResultDto(queuedTickets.Count, assignedCount, remaining),
@@ -129,6 +182,7 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
                         t.Status != TicketStatus.Closed)
             .OrderByDescending(t => (int)t.Priority)
             .ThenBy(t => t.QueuedAtUtc ?? t.CreatedAtUtc)
+            .ThenBy(t => t.CreatedAtUtc)
             .ThenBy(t => t.Id)
             .Select(t => new
             {
@@ -211,12 +265,16 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
         CancellationToken cancellationToken)
     {
         var supportUsers = await dbContext.Users
-            .Include(u => u.SupportProfile)
+            .Include(u => u.Department)
+            .Include(u => u.SupportProfile!)
+                .ThenInclude(sp => sp.Skills)
             .Where(u => u.IsActive && u.RoleId == (int)UserRole.SupportTeam)
             .ToListAsync(cancellationToken);
 
         var eligibleUsers = supportUsers
-            .Where(u => (u.SupportProfile?.IsAvailable ?? true) && (u.SupportProfile?.IsEligibleForAutoAssign ?? true))
+            .Where(u => (u.Department == null || u.Department.IsActive) &&
+                        (u.SupportProfile?.IsAvailable ?? true) &&
+                        (u.SupportProfile?.IsEligibleForAutoAssign ?? true))
             .ToList();
 
         if (eligibleUsers.Count == 0)
@@ -246,29 +304,28 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
         foreach (var user in eligibleUsers)
         {
             var profile = user.SupportProfile;
-            if (profile is null)
+            var skills = profile?.GetEffectiveSkills() ?? [];
+            if (skills.Count == 0)
             {
-                profile = new SupportProfile
-                {
-                    UserId = user.Id,
-                    IsAvailable = true,
-                    IsEligibleForAutoAssign = true,
-                    MaxActiveTickets = defaultCapacity,
-                    CreatedAtUtc = DateTime.UtcNow
-                };
-                dbContext.SupportProfiles.Add(profile);
+                continue;
             }
 
+            var maxCap = profile is { MaxActiveTickets: > 0 } ? profile.MaxActiveTickets : defaultCapacity;
             var activeCount = workloads.GetValueOrDefault(user.Id, 0);
-            if (activeCount < profile.MaxActiveTickets)
+            if (activeCount < maxCap)
             {
                 candidates.Add(new CandidateState
                 {
                     User = user,
                     Profile = profile,
+                    Skills = skills,
+                    DepartmentId = user.DepartmentId,
+                    DepartmentName = user.Department?.Name,
+                    CanHandleCrossDepartment = profile?.CanHandleCrossDepartment ?? true,
                     ActiveCount = activeCount,
-                    MaxCapacity = profile.MaxActiveTickets,
-                    LastAssignedAtUtc = profile.LastAssignedAtUtc
+                    MaxCapacity = maxCap,
+                    LastAssignedAtUtc = profile?.LastAssignedAtUtc,
+                    AssignSequence = 0
                 });
             }
         }
@@ -276,13 +333,49 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
         return candidates;
     }
 
-    private static CandidateState? SelectBestCandidate(List<CandidateState> candidates, TicketCategory category)
+    private static (CandidateState? Candidate, bool IsCrossDepartment) SelectBestCandidate(
+        List<CandidateState> candidates,
+        int ticketDepartmentId,
+        TicketCategory category)
     {
-        return candidates
-            .Where(c => c.ActiveCount < c.MaxCapacity)
+        var qualified = candidates
+            .Where(c => c.ActiveCount < c.MaxCapacity && c.HasSkill(category))
+            .ToList();
+
+        if (qualified.Count == 0)
+        {
+            return (null, false);
+        }
+
+        var ownDepartmentCandidates = qualified
+            .Where(c => c.DepartmentId == ticketDepartmentId)
+            .ToList();
+
+        if (ownDepartmentCandidates.Count > 0)
+        {
+            var ownBest = OrderByWorkloadAndTieBreaker(ownDepartmentCandidates);
+            return (ownBest, false);
+        }
+
+        var crossDepartmentCandidates = qualified
+            .Where(c => c.DepartmentId != ticketDepartmentId && c.CanHandleCrossDepartment)
+            .ToList();
+
+        if (crossDepartmentCandidates.Count > 0)
+        {
+            var crossBest = OrderByWorkloadAndTieBreaker(crossDepartmentCandidates);
+            return (crossBest, true);
+        }
+
+        return (null, false);
+    }
+
+    private static CandidateState? OrderByWorkloadAndTieBreaker(IEnumerable<CandidateState> pool)
+    {
+        return pool
             .OrderBy(c => c.ActiveCount)
-            .ThenByDescending(c => c.Profile.SpecialtyCategory == category)
             .ThenBy(c => c.LastAssignedAtUtc ?? DateTime.MinValue)
+            .ThenBy(c => c.AssignSequence)
             .ThenBy(c => c.User.Id)
             .FirstOrDefault();
     }
@@ -292,6 +385,7 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
         CandidateState chosen,
         int? previousAssignedUserId,
         bool isReassignment,
+        bool isCrossDepartment,
         DateTime nowUtc)
     {
         var eventType = isReassignment ? AssignmentEventType.Reassigned : AssignmentEventType.AutoAssigned;
@@ -308,12 +402,20 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
         ticket.QueuedAtUtc = null;
         ticket.UpdatedAtUtc = nowUtc;
 
-        chosen.Profile.LastAssignedAtUtc = nowUtc;
-        chosen.Profile.UpdatedAtUtc = nowUtc;
+        if (chosen.Profile is not null)
+        {
+            chosen.Profile.LastAssignedAtUtc = nowUtc;
+            chosen.Profile.UpdatedAtUtc = nowUtc;
+        }
 
-        var reason = isReassignment
-            ? $"Reassigned automatically to {chosen.User.FullName} ({newWorkload}/{chosen.MaxCapacity} active)."
-            : $"Auto-assigned to {chosen.User.FullName} ({newWorkload}/{chosen.MaxCapacity} active).";
+        var actionVerb = isReassignment ? "Reassigned automatically" : "Auto-assigned";
+        var ticketDeptName = ticket.Department?.Name ?? $"Department #{ticket.DepartmentId}";
+        var memberDeptName = chosen.DepartmentName ?? "Unassigned Dept";
+        var scopeNote = isCrossDepartment
+            ? $"cross-department fallback from {memberDeptName} for {ticketDeptName}"
+            : $"same-department ({ticketDeptName})";
+
+        var reason = $"{actionVerb} to {chosen.User.FullName} ({scopeNote}, {ticket.Category} skill, {newWorkload}/{chosen.MaxCapacity} active).";
 
         dbContext.TicketAssignmentLogs.Add(new TicketAssignmentLog
         {
@@ -347,7 +449,7 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
             Ticket = ticket,
             EventType = NotificationEventType.TicketAssigned,
             Title = $"{ticket.TicketNumber} assigned to you",
-            Message = $"Ticket \"{ticket.Title}\" ({ticket.Priority} priority) has been assigned to you.",
+            Message = $"Ticket \"{ticket.Title}\" ({ticket.Priority} priority, {ticket.Category}) has been assigned to you.",
             CreatedAtUtc = nowUtc
         });
 
@@ -410,9 +512,15 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
             Ticket = ticket,
             EventType = NotificationEventType.TicketQueued,
             Title = $"{ticket.TicketNumber} waiting in assignment queue",
-            Message = $"Support capacity is full right now. Your ticket \"{ticket.Title}\" has been queued by priority.",
+            Message = $"No eligible {ticket.Category} support member has capacity right now. Your ticket \"{ticket.Title}\" has been queued by priority.",
             CreatedAtUtc = nowUtc
         });
+    }
+
+    private static string BuildNoCandidateReason(Ticket ticket)
+    {
+        var deptName = ticket.Department?.Name ?? $"Department #{ticket.DepartmentId}";
+        return $"No available support member in {deptName} or eligible cross-department fallback has the {ticket.Category} skill and available capacity.";
     }
 
     private async Task<(int DefaultCapacity, bool AutoAssignEnabled)> LoadSettingsAsync(CancellationToken cancellationToken)

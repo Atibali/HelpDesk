@@ -229,7 +229,11 @@ public sealed class ReportingHeadService(IHelpDeskDbContext dbContext) : IReport
                 t.ReviewedByUserId,
                 ReviewedByName = t.ReviewedByUser != null ? t.ReviewedByUser.FullName : null,
                 t.ReviewedAtUtc,
-                t.ReviewRemarks
+                t.ReviewRemarks,
+                t.IsQueuedForAssignment,
+                t.AssignedToUserId,
+                AssignedToDepartmentName = t.AssignedToUser != null && t.AssignedToUser.Department != null ? t.AssignedToUser.Department.Name : null,
+                AssignedToDepartmentId = t.AssignedToUser != null ? t.AssignedToUser.DepartmentId : null
             })
             .ToListAsync(cancellationToken);
 
@@ -269,7 +273,11 @@ public sealed class ReportingHeadService(IHelpDeskDbContext dbContext) : IReport
                 CanClose: t.Status == TicketStatus.Resolved &&
                           t.ReviewStatus is ReviewStatus.Approved or ReviewStatus.NotRequired,
                 ReviewedByUserId: t.ReviewedByUserId,
-                RequiresReportingHeadResolution: t.ReviewStatus == ReviewStatus.Pending && !hasActiveHead))
+                RequiresReportingHeadResolution: t.ReviewStatus == ReviewStatus.Pending && !hasActiveHead,
+                IsQueuedForAssignment: t.IsQueuedForAssignment,
+                AssignmentState: t.AssignedToUserId.HasValue ? "Assigned" : (t.IsQueuedForAssignment ? "Queued" : "Unassigned"),
+                AssignedToDepartmentName: t.AssignedToDepartmentName,
+                IsCrossDepartmentAssigned: t.AssignedToUserId.HasValue && t.AssignedToDepartmentId.HasValue && t.AssignedToDepartmentId.Value != department.Id))
             .ToList();
     }
 }

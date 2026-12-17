@@ -1,6 +1,6 @@
-using System.Linq.Expressions;
 using HelpDesk.Application.Common.Interfaces;
 using HelpDesk.Application.Common.Models;
+using HelpDesk.Application.Features.Support;
 using HelpDesk.Domain.Constants;
 using HelpDesk.Domain.Entities;
 using HelpDesk.Domain.Enums;
@@ -10,7 +10,8 @@ namespace HelpDesk.Application.Features.Users;
 
 public sealed class UserManagementService(
     IHelpDeskDbContext dbContext,
-    IPasswordHasherService passwordHasher) : IUserManagementService
+    IPasswordHasherService passwordHasher,
+    ITicketAssignmentService? assignmentService = null) : IUserManagementService
 {
     public async Task<ServiceResult<IReadOnlyList<RoleDto>>> GetRolesAsync(CancellationToken cancellationToken = default)
     {
@@ -39,7 +40,8 @@ public sealed class UserManagementService(
             .AsNoTracking()
             .Include(u => u.Role)
             .Include(u => u.Department)
-            .Include(u => u.SupportProfile)
+            .Include(u => u.SupportProfile!)
+                .ThenInclude(sp => sp.Skills)
             .AsQueryable();
 
         // Reporting Heads are strictly scoped to users in their own department.
@@ -80,12 +82,13 @@ public sealed class UserManagementService(
         var page = NormalizePage(filter.Page);
         var pageSize = NormalizePageSize(filter.PageSize);
         var totalCount = await query.CountAsync(cancellationToken);
-        var users = await query
+        var userEntities = await query
             .OrderBy(u => u.FullName)
-            .Select(UserProjection)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync(cancellationToken);
+
+        var users = userEntities.Select(MapToDto).ToList();
 
         return ServiceResult<PagedResult<UserListItemDto>>.Ok(
             new PagedResult<UserListItemDto>(users, totalCount, page, pageSize));
@@ -101,16 +104,20 @@ public sealed class UserManagementService(
             return ServiceResult<UserListItemDto>.Fail("Access denied.", ServiceErrorType.Forbidden);
         }
 
-        var user = await dbContext.Users
+        var userEntity = await dbContext.Users
             .AsNoTracking()
-            .Where(u => u.Id == id)
-            .Select(UserProjection)
-            .FirstOrDefaultAsync(cancellationToken);
+            .Include(u => u.Role)
+            .Include(u => u.Department)
+            .Include(u => u.SupportProfile!)
+                .ThenInclude(sp => sp.Skills)
+            .FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
 
-        if (user is null)
+        if (userEntity is null)
         {
             return ServiceResult<UserListItemDto>.Fail("User not found.", ServiceErrorType.NotFound);
         }
+
+        var user = MapToDto(userEntity);
 
         if (actor.IsReportingHead && user.DepartmentId != actor.DepartmentId)
         {
@@ -150,6 +157,11 @@ public sealed class UserManagementService(
             return ServiceResult<UserListItemDto>.Fail("A user with this employee code already exists.", ServiceErrorType.Conflict);
         }
 
+        if (request.SkillCategories is not null && request.SkillCategories.Any(c => !Enum.IsDefined(c)))
+        {
+            return ServiceResult<UserListItemDto>.Fail("One or more selected technical skills are invalid.");
+        }
+
         var now = DateTime.UtcNow;
         var user = new User
         {
@@ -166,17 +178,30 @@ public sealed class UserManagementService(
         if (request.RoleId == (int)UserRole.SupportTeam)
         {
             var capacity = request.MaxActiveTickets ?? await GetDefaultSupportCapacityAsync(cancellationToken);
+            var skills = (request.SkillCategories ?? [])
+                .Distinct()
+                .OrderBy(c => (int)c)
+                .ToList();
+
             user.SupportProfile = new SupportProfile
             {
                 IsAvailable = true,
                 IsEligibleForAutoAssign = true,
+                CanHandleCrossDepartment = request.CanHandleCrossDepartment ?? true,
                 MaxActiveTickets = capacity,
-                CreatedAtUtc = now
+                SpecialtyCategory = skills.Count > 0 ? skills[0] : null,
+                CreatedAtUtc = now,
+                Skills = skills.Select(c => new SupportMemberSkill { Category = c, CreatedAtUtc = now }).ToList()
             };
         }
 
         dbContext.Users.Add(user);
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        if (request.IsActive && request.RoleId == (int)UserRole.SupportTeam && assignmentService is not null)
+        {
+            await assignmentService.ProcessWaitingQueueAsync(cancellationToken);
+        }
 
         var created = await LoadUserDtoAsync(user.Id, cancellationToken);
         return ServiceResult<UserListItemDto>.Ok(created!, "User created successfully.");
@@ -188,8 +213,14 @@ public sealed class UserManagementService(
         CurrentUserContext actor,
         CancellationToken cancellationToken = default)
     {
+        if (request.SkillCategories is not null && request.SkillCategories.Any(c => !Enum.IsDefined(c)))
+        {
+            return ServiceResult<UserListItemDto>.Fail("One or more selected technical skills are invalid.");
+        }
+
         var user = await dbContext.Users
-            .Include(u => u.SupportProfile)
+            .Include(u => u.SupportProfile!)
+                .ThenInclude(sp => sp.Skills)
             .FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
 
         if (user is null)
@@ -244,26 +275,76 @@ public sealed class UserManagementService(
 
         if (request.RoleId == (int)UserRole.SupportTeam)
         {
+            var requestedSkills = request.SkillCategories?
+                .Distinct()
+                .OrderBy(c => (int)c)
+                .ToList();
+
             if (user.SupportProfile is null)
             {
                 var capacity = request.MaxActiveTickets ?? await GetDefaultSupportCapacityAsync(cancellationToken);
+                var initialSkills = requestedSkills ?? [];
                 user.SupportProfile = new SupportProfile
                 {
                     UserId = user.Id,
                     IsAvailable = true,
                     IsEligibleForAutoAssign = true,
+                    CanHandleCrossDepartment = request.CanHandleCrossDepartment ?? true,
                     MaxActiveTickets = capacity,
-                    CreatedAtUtc = now
+                    SpecialtyCategory = initialSkills.Count > 0 ? initialSkills[0] : null,
+                    CreatedAtUtc = now,
+                    Skills = initialSkills.Select(c => new SupportMemberSkill { Category = c, CreatedAtUtc = now }).ToList()
                 };
             }
-            else if (request.MaxActiveTickets.HasValue)
+            else
             {
-                user.SupportProfile.MaxActiveTickets = request.MaxActiveTickets.Value;
+                if (request.MaxActiveTickets.HasValue)
+                {
+                    user.SupportProfile.MaxActiveTickets = request.MaxActiveTickets.Value;
+                }
+
+                if (request.CanHandleCrossDepartment.HasValue)
+                {
+                    user.SupportProfile.CanHandleCrossDepartment = request.CanHandleCrossDepartment.Value;
+                }
+
+                if (requestedSkills is not null)
+                {
+                    var targetSet = requestedSkills.ToHashSet();
+                    var toRemove = user.SupportProfile.Skills.Where(s => !targetSet.Contains(s.Category)).ToList();
+                    foreach (var existing in toRemove)
+                    {
+                        user.SupportProfile.Skills.Remove(existing);
+                        dbContext.SupportMemberSkills.Remove(existing);
+                    }
+
+                    var existingSet = user.SupportProfile.Skills.Select(s => s.Category).ToHashSet();
+                    foreach (var cat in requestedSkills)
+                    {
+                        if (!existingSet.Contains(cat))
+                        {
+                            user.SupportProfile.Skills.Add(new SupportMemberSkill
+                            {
+                                SupportProfile = user.SupportProfile,
+                                Category = cat,
+                                CreatedAtUtc = now
+                            });
+                        }
+                    }
+
+                    user.SupportProfile.SpecialtyCategory = requestedSkills.Count > 0 ? requestedSkills[0] : null;
+                }
+
                 user.SupportProfile.UpdatedAtUtc = now;
             }
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        if (request.IsActive && request.RoleId == (int)UserRole.SupportTeam && assignmentService is not null)
+        {
+            await assignmentService.ProcessWaitingQueueAsync(cancellationToken);
+        }
 
         var updated = await LoadUserDtoAsync(user.Id, cancellationToken);
         return ServiceResult<UserListItemDto>.Ok(updated!, "User updated successfully.");
@@ -289,6 +370,11 @@ public sealed class UserManagementService(
         user.IsActive = isActive;
         user.UpdatedAtUtc = DateTime.UtcNow;
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        if (isActive && user.RoleId == (int)UserRole.SupportTeam && assignmentService is not null)
+        {
+            await assignmentService.ProcessWaitingQueueAsync(cancellationToken);
+        }
 
         var updated = await LoadUserDtoAsync(user.Id, cancellationToken);
         var message = isActive ? "User activated." : "User deactivated.";
@@ -351,29 +437,40 @@ public sealed class UserManagementService(
 
     private async Task<UserListItemDto?> LoadUserDtoAsync(int id, CancellationToken cancellationToken)
     {
-        return await dbContext.Users
+        var user = await dbContext.Users
             .AsNoTracking()
-            .Where(u => u.Id == id)
-            .Select(UserProjection)
-            .FirstOrDefaultAsync(cancellationToken);
+            .Include(u => u.Role)
+            .Include(u => u.Department)
+            .Include(u => u.SupportProfile!)
+                .ThenInclude(sp => sp.Skills)
+            .FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
+
+        return user is null ? null : MapToDto(user);
     }
 
     private static int NormalizePage(int page) => page < 1 ? 1 : page;
 
     private static int NormalizePageSize(int pageSize) => pageSize is >= 1 and <= 100 ? pageSize : 10;
 
-    private static readonly Expression<Func<User, UserListItemDto>> UserProjection = u => new UserListItemDto(
-        u.Id,
-        u.EmployeeCode,
-        u.FullName,
-        u.Email,
-        u.RoleId,
-        u.Role.Name,
-        u.DepartmentId,
-        u.Department != null ? u.Department.Name : null,
-        u.IsActive,
-        u.LastLoginAtUtc,
-        u.CreatedAtUtc,
-        u.SupportProfile != null ? u.SupportProfile.MaxActiveTickets : null,
-        u.SupportProfile != null ? u.SupportProfile.IsAvailable : null);
+    private static UserListItemDto MapToDto(User u)
+    {
+        var skills = u.SupportProfile?.GetEffectiveSkills().Select(s => s.ToString()).ToList();
+
+        return new UserListItemDto(
+            u.Id,
+            u.EmployeeCode,
+            u.FullName,
+            u.Email,
+            u.RoleId,
+            u.Role.Name,
+            u.DepartmentId,
+            u.Department?.Name,
+            u.IsActive,
+            u.LastLoginAtUtc,
+            u.CreatedAtUtc,
+            u.SupportProfile?.MaxActiveTickets,
+            u.SupportProfile?.IsAvailable,
+            skills,
+            u.SupportProfile?.CanHandleCrossDepartment);
+    }
 }

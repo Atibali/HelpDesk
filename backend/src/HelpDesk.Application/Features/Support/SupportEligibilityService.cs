@@ -248,7 +248,8 @@ public sealed class SupportEligibilityService(
         CancellationToken cancellationToken = default)
     {
         var user = await dbContext.Users
-            .Include(u => u.SupportProfile)
+            .Include(u => u.SupportProfile!)
+                .ThenInclude(sp => sp.Skills)
             .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
 
         if (user is null || !user.IsActive || user.RoleId != (int)UserRole.SupportTeam)
@@ -302,8 +303,12 @@ public sealed class SupportEligibilityService(
         if (request.SpecialtyCategory.HasValue && !Enum.IsDefined(request.SpecialtyCategory.Value))
             return ServiceResult<SupportMemberStatusDto>.Fail("Invalid specialty category.");
 
+        if (request.SkillCategories is not null && request.SkillCategories.Any(c => !Enum.IsDefined(c)))
+            return ServiceResult<SupportMemberStatusDto>.Fail("Invalid technical skill category.");
+
         var user = await dbContext.Users
-            .Include(u => u.SupportProfile)
+            .Include(u => u.SupportProfile!)
+                .ThenInclude(sp => sp.Skills)
             .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
 
         if (user is null)
@@ -312,7 +317,9 @@ public sealed class SupportEligibilityService(
         if (user.RoleId != (int)UserRole.SupportTeam)
             return ServiceResult<SupportMemberStatusDto>.Fail("Selected user is not a Support Team member.");
 
+        var effectiveSkills = ResolveEffectiveSkills(request.SkillCategories, request.SpecialtyCategory);
         var now = DateTime.UtcNow;
+
         if (user.SupportProfile is null)
         {
             user.SupportProfile = new SupportProfile
@@ -320,19 +327,29 @@ public sealed class SupportEligibilityService(
                 UserId = user.Id,
                 IsAvailable = request.IsAvailable,
                 IsEligibleForAutoAssign = request.IsEligibleForAutoAssign,
+                CanHandleCrossDepartment = request.CanHandleCrossDepartment ?? true,
                 MaxActiveTickets = request.MaxActiveTickets,
-                SpecialtyCategory = request.SpecialtyCategory,
+                SpecialtyCategory = effectiveSkills.Count > 0 ? effectiveSkills[0] : null,
                 CreatedAtUtc = now,
-                UpdatedAtUtc = now
+                UpdatedAtUtc = now,
+                Skills = effectiveSkills
+                    .Select(c => new SupportMemberSkill { Category = c, CreatedAtUtc = now })
+                    .ToList()
             };
         }
         else
         {
             user.SupportProfile.IsAvailable = request.IsAvailable;
             user.SupportProfile.IsEligibleForAutoAssign = request.IsEligibleForAutoAssign;
+            if (request.CanHandleCrossDepartment.HasValue)
+            {
+                user.SupportProfile.CanHandleCrossDepartment = request.CanHandleCrossDepartment.Value;
+            }
             user.SupportProfile.MaxActiveTickets = request.MaxActiveTickets;
-            user.SupportProfile.SpecialtyCategory = request.SpecialtyCategory;
+            user.SupportProfile.SpecialtyCategory = effectiveSkills.Count > 0 ? effectiveSkills[0] : null;
             user.SupportProfile.UpdatedAtUtc = now;
+
+            SyncSkills(user.SupportProfile, effectiveSkills, now);
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -382,8 +399,14 @@ public sealed class SupportEligibilityService(
             "Support capacity settings updated.");
     }
 
-    public async Task<IReadOnlyList<SupportMemberStatusDto>> GetEligibleCandidatesAsync(
+    public Task<IReadOnlyList<SupportMemberStatusDto>> GetEligibleCandidatesAsync(
         TicketCategory? category = null,
+        CancellationToken cancellationToken = default)
+        => GetEligibleCandidatesAsync(category, departmentId: null, cancellationToken);
+
+    public async Task<IReadOnlyList<SupportMemberStatusDto>> GetEligibleCandidatesAsync(
+        TicketCategory? category,
+        int? departmentId,
         CancellationToken cancellationToken = default)
     {
         var (defaultCap, autoAssignEnabled) = await LoadSettingsAsync(cancellationToken);
@@ -395,10 +418,23 @@ public sealed class SupportEligibilityService(
         var members = await BuildMemberStatusesAsync(defaultCap, cancellationToken);
         var categoryName = category?.ToString();
 
-        return members
-            .Where(m => m.IsCurrentlyEligible)
-            .OrderByDescending(m => categoryName is not null && m.SpecialtyCategory == categoryName)
-            .ThenBy(m => m.ActiveTicketCount)
+        var eligible = members
+            .Where(m => m.IsCurrentlyEligible &&
+                        (categoryName is null ||
+                         (m.SkillCategories is not null &&
+                          m.SkillCategories.Contains(categoryName, StringComparer.OrdinalIgnoreCase))))
+            .ToList();
+
+        if (departmentId.HasValue)
+        {
+            var ownDept = eligible.Where(m => m.DepartmentId == departmentId.Value).ToList();
+            eligible = ownDept.Count > 0
+                ? ownDept
+                : eligible.Where(m => m.CanHandleCrossDepartment).ToList();
+        }
+
+        return eligible
+            .OrderBy(m => m.ActiveTicketCount)
             .ThenBy(m => m.LastAssignedAtUtc ?? DateTime.MinValue)
             .ThenBy(m => m.UserId)
             .ToList();
@@ -412,7 +448,8 @@ public sealed class SupportEligibilityService(
         var usersQuery = dbContext.Users
             .AsNoTracking()
             .Include(u => u.Department)
-            .Include(u => u.SupportProfile)
+            .Include(u => u.SupportProfile!)
+                .ThenInclude(sp => sp.Skills)
             .Where(u => u.RoleId == (int)UserRole.SupportTeam);
 
         if (onlyUserId.HasValue)
@@ -440,11 +477,21 @@ public sealed class SupportEligibilityService(
             var profile = u.SupportProfile;
             var isAvailable = profile?.IsAvailable ?? true;
             var isAutoEligible = profile?.IsEligibleForAutoAssign ?? true;
-            var maxCap = profile?.MaxActiveTickets ?? defaultCapacity;
+            var canCrossDept = profile?.CanHandleCrossDepartment ?? true;
+            var maxCap = profile is { MaxActiveTickets: > 0 } ? profile.MaxActiveTickets : defaultCapacity;
             var activeCount = workloadCounts.GetValueOrDefault(u.Id, 0);
             var remaining = Math.Max(0, maxCap - activeCount);
+            var skills = profile?.GetEffectiveSkills() ?? [];
+            var skillNames = skills.Select(s => s.ToString()).ToList();
 
-            var (eligible, reason) = EvaluateEligibility(u.IsActive, isAvailable, isAutoEligible, activeCount, maxCap);
+            var (eligible, reason) = EvaluateEligibility(
+                u.IsActive,
+                u.Department == null || u.Department.IsActive,
+                isAvailable,
+                isAutoEligible,
+                activeCount,
+                maxCap,
+                skills.Count);
 
             return new SupportMemberStatusDto(
                 UserId: u.Id,
@@ -460,23 +507,70 @@ public sealed class SupportEligibilityService(
                 RemainingCapacity: remaining,
                 IsCurrentlyEligible: eligible,
                 EligibilityReason: reason,
-                SpecialtyCategory: profile?.SpecialtyCategory?.ToString(),
-                LastAssignedAtUtc: profile?.LastAssignedAtUtc);
+                SpecialtyCategory: skills.Count > 0 ? skills[0].ToString() : profile?.SpecialtyCategory?.ToString(),
+                LastAssignedAtUtc: profile?.LastAssignedAtUtc,
+                DepartmentId: u.DepartmentId,
+                SkillCategories: skillNames,
+                CanHandleCrossDepartment: canCrossDept);
         }).ToList();
     }
 
     private static (bool Eligible, string Reason) EvaluateEligibility(
         bool isUserActive,
+        bool isDepartmentActive,
         bool isAvailable,
         bool isAutoEligible,
         int activeCount,
-        int maxCapacity)
+        int maxCapacity,
+        int skillCount)
     {
         if (!isUserActive) return (false, "Account inactive");
+        if (!isDepartmentActive) return (false, "Department inactive");
         if (!isAutoEligible) return (false, "Auto-assignment disabled");
         if (!isAvailable) return (false, "Marked unavailable");
         if (activeCount >= maxCapacity) return (false, "At capacity");
+        if (skillCount == 0) return (false, "No technical skills configured");
         return (true, "Eligible");
+    }
+
+    private static List<TicketCategory> ResolveEffectiveSkills(
+        List<TicketCategory>? skillCategories,
+        TicketCategory? specialtyCategory)
+    {
+        if (skillCategories is not null)
+        {
+            return skillCategories
+                .Distinct()
+                .OrderBy(c => (int)c)
+                .ToList();
+        }
+
+        return specialtyCategory.HasValue ? [specialtyCategory.Value] : [];
+    }
+
+    private void SyncSkills(SupportProfile profile, List<TicketCategory> targetSkills, DateTime nowUtc)
+    {
+        var targetSet = targetSkills.ToHashSet();
+        var toRemove = profile.Skills.Where(s => !targetSet.Contains(s.Category)).ToList();
+        foreach (var existing in toRemove)
+        {
+            profile.Skills.Remove(existing);
+            dbContext.SupportMemberSkills.Remove(existing);
+        }
+
+        var existingSet = profile.Skills.Select(s => s.Category).ToHashSet();
+        foreach (var category in targetSkills)
+        {
+            if (!existingSet.Contains(category))
+            {
+                profile.Skills.Add(new SupportMemberSkill
+                {
+                    SupportProfile = profile,
+                    Category = category,
+                    CreatedAtUtc = nowUtc
+                });
+            }
+        }
     }
 
     private async Task<(int DefaultCapacity, bool AutoAssignEnabled)> LoadSettingsAsync(CancellationToken cancellationToken)

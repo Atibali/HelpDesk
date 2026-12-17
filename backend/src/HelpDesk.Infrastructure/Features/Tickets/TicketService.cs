@@ -221,7 +221,9 @@ public sealed class TicketService(
                 t.ReviewStatus == ReviewStatus.Pending &&
                 (t.Department.ReportingHead == null ||
                  !t.Department.ReportingHead.IsActive ||
-                 t.Department.ReportingHead.RoleId != (int)UserRole.ReportingHead)))
+                 t.Department.ReportingHead.RoleId != (int)UserRole.ReportingHead),
+                t.AssignedToUser != null && t.AssignedToUser.Department != null ? t.AssignedToUser.Department.Name : null,
+                t.AssignedToUserId != null && t.AssignedToUser != null && t.AssignedToUser.DepartmentId != null && t.AssignedToUser.DepartmentId != t.DepartmentId))
             .ToListAsync(cancellationToken);
 
         return ServiceResult<PagedResult<TicketListItemDto>>.Ok(
@@ -280,12 +282,15 @@ public sealed class TicketService(
         var hasChanges = false;
         var updatedFields = new List<string>();
 
+        var priorityOrCategoryChanged = false;
+
         if (ticket!.Priority != request.Priority)
         {
             AddAudit(ticket, actor!, AuditActionType.PriorityChanged, "Priority",
                 ticket.Priority.ToString(), request.Priority.ToString(), "Priority updated.", now);
             ticket.Priority = request.Priority;
             hasChanges = true;
+            priorityOrCategoryChanged = true;
             updatedFields.Add("priority");
         }
 
@@ -295,6 +300,7 @@ public sealed class TicketService(
                 ticket.Category.ToString(), request.Category.ToString(), "Category updated.", now);
             ticket.Category = request.Category;
             hasChanges = true;
+            priorityOrCategoryChanged = true;
             updatedFields.Add("category");
         }
 
@@ -320,6 +326,15 @@ public sealed class TicketService(
                 $"Ticket {ticket.TicketNumber} was updated by {actor.FullName}. Updated fields: {string.Join(", ", updatedFields)}.",
                 now);
             await dbContext.SaveChangesAsync(cancellationToken);
+
+            if (priorityOrCategoryChanged &&
+                assignmentService is not null &&
+                ticket.IsQueuedForAssignment &&
+                !ticket.AssignedToUserId.HasValue &&
+                ticket.ReviewStatus is ReviewStatus.Approved or ReviewStatus.NotRequired)
+            {
+                await assignmentService.ProcessWaitingQueueAsync(cancellationToken);
+            }
         }
 
         return await ReloadDetailResultAsync(ticket.Id, actor!, "Ticket updated successfully.", cancellationToken);
@@ -493,16 +508,27 @@ public sealed class TicketService(
             $"Ticket \"{ticket.Title}\" was reopened by {actor.FullName}: {reason}",
             now);
 
-        if (assignmentService is not null && !await CanRetainAssigneeAsync(ticket, cancellationToken))
+        if (assignmentService is not null)
         {
-            await assignmentService.TryAssignTicketAsync(
-                ticket,
-                previousAssignedUserId: ticket.AssignedToUserId,
-                isReassignment: ticket.AssignedToUserId.HasValue,
-                cancellationToken: cancellationToken);
-        }
+            await TicketAssignmentService.ExecuteWithAssignmentLockAsync(async () =>
+            {
+                if (!await CanRetainAssigneeAsync(ticket, cancellationToken))
+                {
+                    await assignmentService.TryAssignTicketAsync(
+                        ticket,
+                        previousAssignedUserId: ticket.AssignedToUserId,
+                        isReassignment: ticket.AssignedToUserId.HasValue,
+                        cancellationToken: cancellationToken);
+                }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+                await dbContext.SaveChangesAsync(cancellationToken);
+                return true;
+            }, cancellationToken);
+        }
+        else
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
 
         return await ReloadDetailResultAsync(ticket.Id, actor, "Ticket reopened successfully.", cancellationToken);
     }
@@ -575,6 +601,20 @@ public sealed class TicketService(
         if (request.Decision == ReviewStatus.Rejected && (string.IsNullOrWhiteSpace(remarks) || remarks.Length < 5))
             return ServiceResult<TicketDetailDto>.Fail("A rejection reason of at least 5 characters is required.");
 
+        return await TicketAssignmentService.ExecuteWithAssignmentLockAsync(
+            () => dbContext.ExecuteInSerializableTransactionAsync(
+                ct => ReviewTicketCoreAsync(ticketId, request, remarks, currentUser, ct),
+                cancellationToken),
+            cancellationToken);
+    }
+
+    private async Task<ServiceResult<TicketDetailDto>> ReviewTicketCoreAsync(
+        int ticketId,
+        ReviewTicketRequest request,
+        string? remarks,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken)
+    {
         var (actor, ticket, error) = await LoadTicketForActionAsync(ticketId, currentUser, cancellationToken);
         if (error is not null)
             return error;
@@ -793,12 +833,15 @@ public sealed class TicketService(
                 t.Id != ticket.Id &&
                 t.IsQueuedForAssignment &&
                 t.AssignedToUserId == null &&
+                (t.ReviewStatus == ReviewStatus.Approved || t.ReviewStatus == ReviewStatus.NotRequired) &&
                 t.Status != TicketStatus.Resolved &&
                 t.Status != TicketStatus.Closed &&
                 ((int)t.Priority > (int)ticket.Priority ||
                  ((int)t.Priority == (int)ticket.Priority &&
                   ((t.QueuedAtUtc ?? t.CreatedAtUtc) < ticketTime ||
-                   ((t.QueuedAtUtc ?? t.CreatedAtUtc) == ticketTime && t.Id < ticket.Id)))),
+                   ((t.QueuedAtUtc ?? t.CreatedAtUtc) == ticketTime &&
+                    (t.CreatedAtUtc < ticket.CreatedAtUtc ||
+                     (t.CreatedAtUtc == ticket.CreatedAtUtc && t.Id < ticket.Id)))))),
                 cancellationToken);
 
         return aheadCount + 1;
@@ -811,18 +854,30 @@ public sealed class TicketService(
 
         var assignee = await dbContext.Users
             .AsNoTracking()
-            .Include(u => u.SupportProfile)
+            .Include(u => u.Department)
+            .Include(u => u.SupportProfile!)
+                .ThenInclude(sp => sp.Skills)
             .FirstOrDefaultAsync(u => u.Id == ticket.AssignedToUserId.Value, cancellationToken);
 
         if (assignee is null || !assignee.IsActive || assignee.RoleId != (int)UserRole.SupportTeam)
             return false;
 
-        var isAvailable = assignee.SupportProfile?.IsAvailable ?? true;
-        var isEligible = assignee.SupportProfile?.IsEligibleForAutoAssign ?? true;
+        if (assignee.Department is not null && !assignee.Department.IsActive)
+            return false;
+
+        var profile = assignee.SupportProfile;
+        var isAvailable = profile?.IsAvailable ?? true;
+        var isEligible = profile?.IsEligibleForAutoAssign ?? true;
         if (!isAvailable || !isEligible)
             return false;
 
-        var maxCap = assignee.SupportProfile?.MaxActiveTickets ?? 3;
+        if (profile is null || !profile.HasSkill(ticket.Category))
+            return false;
+
+        if (assignee.DepartmentId != ticket.DepartmentId && !profile.CanHandleCrossDepartment)
+            return false;
+
+        var maxCap = profile.MaxActiveTickets > 0 ? profile.MaxActiveTickets : 3;
         var otherActive = await dbContext.Tickets
             .AsNoTracking()
             .CountAsync(t =>
@@ -842,7 +897,8 @@ public sealed class TicketService(
             .Include(t => t.Department)
                 .ThenInclude(d => d.ReportingHead)
             .Include(t => t.CreatedByUser)
-            .Include(t => t.AssignedToUser)
+            .Include(t => t.AssignedToUser!)
+                .ThenInclude(u => u.Department)
             .Include(t => t.ResolvedByUser)
             .Include(t => t.ClosedByUser)
             .Include(t => t.ReviewedByUser)
@@ -937,6 +993,11 @@ public sealed class TicketService(
                             ticket.Department.ReportingHead.IsActive &&
                             ticket.Department.ReportingHead.RoleId == (int)UserRole.ReportingHead;
 
+        var assignedToDepartmentName = ticket.AssignedToUser?.Department?.Name;
+        var isCrossDepartmentAssigned = ticket.AssignedToUserId.HasValue &&
+                                        ticket.AssignedToUser?.DepartmentId is not null &&
+                                        ticket.AssignedToUser.DepartmentId != ticket.DepartmentId;
+
         return new TicketDetailDto(
             ticket.Id,
             ticket.TicketNumber,
@@ -979,7 +1040,9 @@ public sealed class TicketService(
             ticket.Department.ReportingHeadId,
             ticket.Department.ReportingHead?.FullName,
             ticket.ReviewStatus == ReviewStatus.Pending && !hasActiveHead,
-            approvalHistory);
+            approvalHistory,
+            assignedToDepartmentName,
+            isCrossDepartmentAssigned);
     }
 
     private void AddAudit(

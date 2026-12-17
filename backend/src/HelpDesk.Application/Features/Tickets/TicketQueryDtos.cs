@@ -41,7 +41,9 @@ public sealed record TicketListItemDto(
     string? ReviewedByName = null,
     DateTime? ReviewedAtUtc = null,
     string? ReviewRemarks = null,
-    bool RequiresReportingHeadResolution = false);
+    bool RequiresReportingHeadResolution = false,
+    string? AssignedToDepartmentName = null,
+    bool IsCrossDepartmentAssigned = false);
 
 public sealed record TicketCommentDto(
     int Id,
@@ -104,4 +106,6 @@ public sealed record TicketDetailDto(
     int? ReportingHeadId = null,
     string? ReportingHeadName = null,
     bool RequiresReportingHeadResolution = false,
-    IReadOnlyList<TicketApprovalHistoryItemDto>? ApprovalHistory = null);
+    IReadOnlyList<TicketApprovalHistoryItemDto>? ApprovalHistory = null,
+    string? AssignedToDepartmentName = null,
+    bool IsCrossDepartmentAssigned = false);

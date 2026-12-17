@@ -20,4 +20,5 @@ public interface ISupportEligibilityService
     Task<ServiceResult<SupportMemberStatusDto>> UpdateMemberConfigAsync(int userId, UpdateSupportMemberConfigRequest request, CancellationToken cancellationToken = default);
     Task<ServiceResult<SupportCapacitySummaryDto>> UpdateCapacitySettingsAsync(UpdateSupportSettingsRequest request, int adminUserId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<SupportMemberStatusDto>> GetEligibleCandidatesAsync(TicketCategory? category = null, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<SupportMemberStatusDto>> GetEligibleCandidatesAsync(TicketCategory? category, int? departmentId, CancellationToken cancellationToken = default);
 }

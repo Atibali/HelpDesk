@@ -47,7 +47,11 @@ public sealed record ReportingHeadTicketDto(
     bool CanReview,
     bool CanClose,
     int? ReviewedByUserId = null,
-    bool RequiresReportingHeadResolution = false);
+    bool RequiresReportingHeadResolution = false,
+    bool IsQueuedForAssignment = false,
+    string AssignmentState = "Unassigned",
+    string? AssignedToDepartmentName = null,
+    bool IsCrossDepartmentAssigned = false);
 
 public sealed record ReportingHeadDashboardDto(
     ReportingHeadSummaryDto Summary,

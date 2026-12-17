@@ -1,3 +1,4 @@
+using System.Data;
 using System.Reflection;
 using HelpDesk.Application.Common.Interfaces;
 using HelpDesk.Domain.Entities;
@@ -15,6 +16,7 @@ public sealed class HelpDeskDbContext(DbContextOptions<HelpDeskDbContext> option
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<User> Users => Set<User>();
     public DbSet<SupportProfile> SupportProfiles => Set<SupportProfile>();
+    public DbSet<SupportMemberSkill> SupportMemberSkills => Set<SupportMemberSkill>();
     public DbSet<Ticket> Tickets => Set<Ticket>();
     public DbSet<TicketAttachment> TicketAttachments => Set<TicketAttachment>();
     public DbSet<TicketComment> TicketComments => Set<TicketComment>();
@@ -33,5 +35,27 @@ public sealed class HelpDeskDbContext(DbContextOptions<HelpDeskDbContext> option
         modelBuilder.HasSequence<int>("TicketNumberSeq", "dbo")
             .StartsAt(1001)
             .IncrementsBy(1);
+    }
+
+    public async Task<T> ExecuteInSerializableTransactionAsync<T>(
+        Func<CancellationToken, Task<T>> action,
+        CancellationToken cancellationToken = default)
+    {
+        if (!Database.IsRelational() || Database.CurrentTransaction is not null)
+        {
+            return await action(cancellationToken);
+        }
+
+        var strategy = Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            await using var transaction = await Database.BeginTransactionAsync(
+                IsolationLevel.Serializable,
+                cancellationToken);
+
+            var result = await action(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return result;
+        });
     }
 }
