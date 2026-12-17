@@ -12,7 +12,7 @@ This draft reflects the current API controller policies and service-level checks
 | `GET /api/departments` | `401` | Allow | Allow | Allow | Allow | Non-admins see active departments; a ReportingHead sees only their own department when assigned. Admin sees all. |
 | `POST /api/departments`, `PUT /api/departments/{id}` | `401` | `403` | `403` | `403` | Allow | Admin only. |
 | Tickets: list, details, create, update, status, resolve, reopen, close, comments | `401` | Allow* | Allow* | Allow* | Allow | `*` Service rules apply per ticket and action; see ticket scopes below. |
-| `POST /api/tickets/{id}/review` | `401` | `403` | `403` | Allow* | Allow | `*` ReportingHead must belong to the ticket department; ticket must be resolved. |
+| `POST /api/tickets/{id}/review` | `401` | `403` | `403` | Allow* | `403` | `*` `ReportingHeadOnly` policy (`Admin` gets `403`); ReportingHead must belong to the ticket department and ticket must be `Open` (`Pending` review). |
 | Ticket attachments: list, upload, download, delete | `401` | Allow* | Allow* | Allow* | Allow | `*` Service checks the actor's access to the parent ticket and the requested action. |
 | `GET /api/notifications`, `PATCH /api/notifications/{id}/read`, `POST /api/notifications/read-all` | `401` | Allow | Allow | Allow | Allow | Operations use the authenticated user ID; records must remain user-scoped. |
 | `GET /api/support/me`, `/dashboard`, `/assigned-tickets`; `PATCH /api/support/me/availability` | `401` | `403` | Allow | `403` | `403` | Exact `SupportTeam` role is required by these routes. |
@@ -31,9 +31,9 @@ These are enforced in the ticket service after the common `[Authorize]` controll
 | Employee | Tickets created by that employee. | Can edit own tickets while `Open` or `Reopened`; can reopen or close own tickets when workflow/review state permits. Cannot change work status, resolve, or review. |
 | SupportTeam | Tickets assigned to that support member. | Can edit assigned tickets and change work status/resolve them. Cannot reopen, close, or review tickets. |
 | ReportingHead | Tickets in the ReportingHead's assigned department. | Can review, reopen, or close tickets in that department when workflow state permits. Cannot edit ticket details or manage support work status. |
-| Admin | All tickets. | Can edit, change work status, resolve, reopen, close, and review tickets. |
+| Admin | All tickets. | Can edit, change work status, resolve, reopen, and close tickets. Cannot review/approve intake tickets (`ReportingHeadOnly`). |
 
-Workflow constraints still apply (for example, only resolved tickets can be reviewed or closed, and a pending/rejected review cannot be closed). For nonexistent versus inaccessible resource IDs, assert the service's documented/current response rather than assuming a uniform `403` or `404`.
+Workflow constraints still apply (for example, only `Open` tickets can be reviewed for intake approval, only `Resolved` tickets can be closed, and a pending/rejected review cannot be closed). For nonexistent versus inaccessible resource IDs, assert the service's documented/current response rather than assuming a uniform `403` or `404`.
 
 ## Security test cases
 
@@ -49,7 +49,7 @@ Workflow constraints still apply (for example, only resolved tickets can be revi
 | AUTH-008 | P1 | Verify employees cannot see internal notes while authorized support/admin users can, and cannot create an internal note by setting the request flag. | Internal notes are omitted from employee list/detail responses; an Employee comment request is stored as a public comment. | Requires internal-note fixture. |
 | AUTH-009 | P1 | Use one user's notification ID with another user's token for read/read-all operations. | No other user's notification is changed or disclosed. | Requires two-user notification fixture. |
 | AUTH-010 | P1 | Access/download/delete an attachment using an unauthorized ticket or attachment ID. | No attachment metadata/content is disclosed or changed. | Requires attachment fixture. |
-| AUTH-011 | P1 | Call protected endpoints with malformed, expired, wrong-signature, and wrong-audience JWTs. | `401`; no service operation occurs. | Planned. |
+| AUTH-011 | P1 | Call protected endpoints with malformed, expired, wrong-signature, and wrong-audience JWTs. | `401`; no service operation occurs. | Automated in `tests/api/specs/jwt-security.spec.js` and `JwtTokenServiceTests.cs`. |
 | AUTH-012 | P1 | Use a token for an account deactivated after token issuance against an endpoint that rechecks account status (for example, `GET /api/tickets`). | `403`; no ticket data is returned. | Requires account-status fixture. |
 
 ## Follow-up / assumptions to confirm

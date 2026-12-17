@@ -4,7 +4,9 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
-    "test:authz": "playwright test specs/authorization.spec.js"
+    "test:authz": "playwright test specs/authorization.spec.js",
+    "test:jwt": "playwright test specs/jwt-security.spec.js",
+    "test:headers": "playwright test specs/security-headers.spec.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.1"

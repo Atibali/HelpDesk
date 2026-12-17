@@ -1,8 +1,9 @@
 # Playwright API tests
 
-This suite exercises the HTTP API against a running **Development** API and its seeded database. It currently covers unauthenticated access and representative role-policy GET routes; it does not yet create test data or verify resource-level authorization.
-
-**Latest local verification (2026-12-14):** `npm run test:authz` passed all 25 tests against `http://localhost:5158`. This covers the role-policy checks described in AUTH-001 through AUTH-004, not the resource-scope cases that require isolated fixtures.
+This suite exercises the HTTP API against a running **Development** API and its seeded database. It covers:
+- `specs/authorization.spec.js`: unauthenticated (`401`), role-policy GET and mutation boundaries (`401`/`403`/`200`), and department/user/ticket scope checks (`AUTH-001`–`AUTH-006`).
+- `specs/jwt-security.spec.js`: expired, not-yet-valid, malformed, tampered-payload, tampered-signature, `alg=none`, wrong-secret, wrong-issuer, and wrong-audience JWT checks (`AUTH-011`).
+- `specs/security-headers.spec.js`: CORS origin handling, JSON content-type/header leak checks, and global security header audit (`test.fail` tracking missing `X-Content-Type-Options`, `X-Frame-Options`, `CSP`, `Referrer-Policy`, and `Server` suppression).
 
 ## Run
 
@@ -11,7 +12,15 @@ This suite exercises the HTTP API against a running **Development** API and its 
 
    ```powershell
    npm install
+   npm test
+   ```
+
+   Or run individual suites:
+
+   ```powershell
    npm run test:authz
+   npm run test:jwt
+   npm run test:headers
    ```
 
 The default base URL is `http://localhost:5158`. Override it with `HELPDESK_API_URL`. Seeded account emails can be overridden with `HELPDESK_EMPLOYEE_EMAIL`, `HELPDESK_SUPPORT_EMAIL`, `HELPDESK_REPORTING_HEAD_EMAIL`, and `HELPDESK_ADMIN_EMAIL`. Override the shared test password with `HELPDESK_TEST_PASSWORD`.
