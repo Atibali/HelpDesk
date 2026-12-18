@@ -1,0 +1,101 @@
+<section class="card timeline-card">
+  <div class="card-head-inline">
+    <h2>Activity Timeline ({{ totalCount() }})</h2>
+    <button type="button" class="btn-secondary btn-compact" (click)="toggleSortDir()">
+      {{ sortDir() === 'asc' ? 'Oldest first' : 'Newest first' }}
+    </button>
+  </div>
+
+  <div class="timeline-filters">
+    <select
+      aria-label="Filter activity by action"
+      [ngModel]="actionFilter()"
+      (ngModelChange)="onActionFilterChange($event)"
+    >
+      <option value="">All Actions</option>
+      @for (opt of auditActionOptions; track opt.value) {
+        <option [value]="opt.value">{{ opt.label }}</option>
+      }
+    </select>
+
+    <div class="timeline-search">
+      <input
+        type="search"
+        aria-label="Search activity timeline"
+        [(ngModel)]="search"
+        (keyup.enter)="onSearch()"
+        placeholder="Search actor, field, or notes..."
+      />
+      <button type="button" class="btn-secondary btn-compact" (click)="onSearch()">
+        Filter
+      </button>
+    </div>
+  </div>
+
+  @if (loading()) {
+    <p class="empty-note">Loading activity timeline...</p>
+  } @else if (errorMessage()) {
+    <div class="banner-error">{{ errorMessage() }}</div>
+  } @else if (items().length === 0) {
+    <p class="empty-note">No matching activity records found.</p>
+  } @else {
+    <ol class="timeline-list">
+      @for (entry of items(); track entry.id) {
+        <li class="timeline-item" [class.restricted]="entry.isRestricted">
+          <span class="timeline-marker" [attr.data-action]="entry.actionType"></span>
+          <div class="timeline-content">
+            <div class="timeline-head">
+              <div class="timeline-action-group">
+                <span class="timeline-action-badge" [attr.data-action]="entry.actionType">
+                  {{ formatActionLabel(entry.actionType) }}
+                </span>
+                @if (entry.isRestricted) {
+                  <span class="internal-tag">Restricted</span>
+                }
+              </div>
+              <span class="timeline-time">{{ entry.createdAtUtc | date: 'medium' }}</span>
+            </div>
+
+            <p class="timeline-actor">
+              <strong>{{ entry.actorName }}</strong>
+              @if (entry.actorRole) {
+                <span class="actor-role">{{ entry.actorRole }}</span>
+              }
+            </p>
+
+            @if (entry.fieldName && (entry.oldValue || entry.newValue)) {
+              <div class="timeline-change">
+                <span class="timeline-field">{{ entry.fieldName }}:</span>
+                @if (entry.oldValue) {
+                  <span class="timeline-old">{{ entry.oldValue }}</span>
+                  <span class="timeline-arrow">→</span>
+                }
+                @if (entry.newValue) {
+                  <span class="timeline-new">{{ entry.newValue }}</span>
+                }
+              </div>
+            }
+
+            @if (entry.notes) {
+              <p class="timeline-notes">{{ entry.notes }}</p>
+            }
+          </div>
+        </li>
+      }
+    </ol>
+
+    <app-pagination
+      [page]="page()"
+      [pageSize]="pageSize()"
+      [totalCount]="totalCount()"
+      [totalPagesInput]="totalPages()"
+      [hasPreviousPage]="hasPrevious()"
+      [hasNextPage]="hasNext()"
+      itemLabel="events"
+      [pageSizeOptions]="[5, 10, 20]"
+      [disabled]="loading()"
+      (pageChange)="onPageChange($event)"
+      (pageSizeChange)="onPageSizeChange($event)"
+    />
+  }
+</section>

@@ -14,9 +14,11 @@ import {
   ResolveTicketRequest,
   ReviewTicketRequest,
   TicketAttachment,
+  TicketAuditLogItem,
   TicketComment,
   TicketDetail,
   TicketFilter,
+  TicketHistoryFilter,
   TicketListItem,
   UpdateTicketRequest
 } from '../models/ticket.model';
@@ -126,6 +128,34 @@ export class TicketService {
   deleteAttachment(ticketId: number, attachmentId: number): Observable<ApiResponse<unknown>> {
     return this.http.delete<ApiResponse<unknown>>(
       `${this.ticketsUrl}/${ticketId}/attachments/${attachmentId}`
+    );
+  }
+
+  getTicketHistory(
+    ticketId: number,
+    filter: TicketHistoryFilter = {}
+  ): Observable<ApiResponse<PagedResult<TicketAuditLogItem>>> {
+    let params = new HttpParams();
+
+    if (filter.actionType) {
+      params = params.set('actionType', filter.actionType);
+    }
+    if (filter.search?.trim()) {
+      params = params.set('search', filter.search.trim());
+    }
+    if (filter.sortDir) {
+      params = params.set('sortDir', filter.sortDir);
+    }
+    if (filter.page) {
+      params = params.set('page', filter.page);
+    }
+    if (filter.pageSize) {
+      params = params.set('pageSize', filter.pageSize);
+    }
+
+    return this.http.get<ApiResponse<PagedResult<TicketAuditLogItem>>>(
+      `${this.ticketsUrl}/${ticketId}/history`,
+      { params }
     );
   }
 }

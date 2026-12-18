@@ -230,3 +230,44 @@ export interface PagedResult<T> {
   hasPreviousPage: boolean;
   hasNextPage: boolean;
 }
+
+export type AuditActionType =
+  | 'Created'
+  | 'Assigned'
+  | 'Queued'
+  | 'Reassigned'
+  | 'StatusChanged'
+  | 'PriorityChanged'
+  | 'CategoryChanged'
+  | 'Resolved'
+  | 'Reopened'
+  | 'Closed'
+  | 'Reviewed'
+  | 'AttachmentAdded'
+  | 'AttachmentRemoved'
+  | 'CommentAdded'
+  | 'Updated';
+
+export interface TicketAuditLogItem {
+  id: number;
+  ticketId: number;
+  ticketNumber: string;
+  actorUserId: number | null;
+  actorName: string;
+  actorRole: string | null;
+  actionType: AuditActionType | string;
+  fieldName: string | null;
+  oldValue: string | null;
+  newValue: string | null;
+  notes: string | null;
+  isRestricted: boolean;
+  createdAtUtc: string;
+}
+
+export interface TicketHistoryFilter {
+  actionType?: AuditActionType | '' | null;
+  search?: string;
+  sortDir?: 'asc' | 'desc';
+  page?: number;
+  pageSize?: number;
+}

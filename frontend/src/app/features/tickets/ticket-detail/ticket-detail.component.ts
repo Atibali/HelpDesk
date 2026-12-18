@@ -11,6 +11,7 @@ import {
 } from '../../../core/models/ticket.model';
 import { TicketService } from '../../../core/services/ticket.service';
 import { TicketAttachmentsComponent } from '../../../shared/components/ticket-attachments/ticket-attachments.component';
+import { TicketTimelineComponent } from '../../../shared/components/ticket-timeline/ticket-timeline.component';
 import { trimmedMinLength } from '../../../shared/utils/trimmed-min-length.validator';
 
 type ActionPanel = 'none' | 'edit' | 'resolve' | 'reopen' | 'close' | 'review';
@@ -18,7 +19,7 @@ type ActionPanel = 'none' | 'edit' | 'resolve' | 'reopen' | 'close' | 'review';
 @Component({
   selector: 'app-ticket-detail',
   standalone: true,
-  imports: [RouterLink, DatePipe, ReactiveFormsModule, FormsModule, TicketAttachmentsComponent],
+  imports: [RouterLink, DatePipe, ReactiveFormsModule, FormsModule, TicketAttachmentsComponent, TicketTimelineComponent],
   templateUrl: './ticket-detail.component.html',
   styleUrl: './ticket-detail.component.scss'
 })
@@ -34,6 +35,7 @@ export class TicketDetailComponent implements OnInit {
   protected readonly actionSuccess = signal<string | null>(null);
   protected readonly activePanel = signal<ActionPanel>('none');
   protected readonly ticket = signal<TicketDetail | null>(null);
+  protected readonly timelineRefreshTick = signal(0);
 
   protected readonly categories: TicketCategory[] = ['Hardware', 'Software', 'Network', 'Access'];
   protected readonly priorities: TicketPriority[] = ['Low', 'Medium', 'High', 'Critical'];
@@ -246,6 +248,7 @@ export class TicketDetailComponent implements OnInit {
           this.isInternalNote = false;
           this.actionSuccess.set(res.message);
           this.working.set(false);
+          this.timelineRefreshTick.update((v) => v + 1);
         },
         error: (err: unknown) => {
           this.actionError.set(this.extractError(err, 'Unable to post comment.'));
@@ -271,6 +274,7 @@ export class TicketDetailComponent implements OnInit {
         this.activePanel.set('none');
         this.actionSuccess.set(res.message);
         this.working.set(false);
+        this.timelineRefreshTick.update((v) => v + 1);
       },
       error: (err: unknown) => {
         this.actionError.set(this.extractError(err, 'Action could not be completed.'));
