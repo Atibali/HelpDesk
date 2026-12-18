@@ -60,4 +60,10 @@ public interface ITicketService
         AddCommentRequest request,
         CurrentUserContext currentUser,
         CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<PagedResult<TicketAuditLogItemDto>>> GetTicketHistoryAsync(
+        int ticketId,
+        TicketAuditLogFilterQuery filter,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default);
 }

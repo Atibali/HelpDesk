@@ -250,6 +250,92 @@ public sealed class TicketService(
         return ServiceResult<TicketDetailDto>.Ok(MapToDetailDto(ticket, viewer, queuePosition));
     }
 
+    public async Task<ServiceResult<PagedResult<TicketAuditLogItemDto>>> GetTicketHistoryAsync(
+        int ticketId,
+        TicketAuditLogFilterQuery filter,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default)
+    {
+        var viewer = await LoadActiveUserAsync(currentUser.UserId, cancellationToken);
+        if (viewer is null)
+            return ServiceResult<PagedResult<TicketAuditLogItemDto>>.Fail(
+                "Authenticated user account is inactive or not found.",
+                ServiceErrorType.Forbidden);
+
+        var ticket = await dbContext.Tickets
+            .AsNoTracking()
+            .Include(t => t.Department)
+            .FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
+
+        if (ticket is null)
+            return ServiceResult<PagedResult<TicketAuditLogItemDto>>.Fail(
+                "Ticket not found.",
+                ServiceErrorType.NotFound);
+
+        if (!CanViewTicket(ticket, viewer))
+            return ServiceResult<PagedResult<TicketAuditLogItemDto>>.Fail(
+                "You do not have permission to view this ticket's history.",
+                ServiceErrorType.Forbidden);
+
+        var query = dbContext.TicketAuditLogs
+            .AsNoTracking()
+            .Where(a => a.TicketId == ticketId);
+
+        if (viewer.RoleId == (int)UserRole.Employee)
+            query = query.Where(a => !a.IsRestricted);
+
+        if (filter.ActionType.HasValue)
+            query = query.Where(a => a.ActionType == filter.ActionType.Value);
+
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var term = filter.Search.Trim().ToLower();
+            query = query.Where(a =>
+                a.ActorName.ToLower().Contains(term) ||
+                (a.Notes != null && a.Notes.ToLower().Contains(term)) ||
+                (a.FieldName != null && a.FieldName.ToLower().Contains(term)) ||
+                (a.OldValue != null && a.OldValue.ToLower().Contains(term)) ||
+                (a.NewValue != null && a.NewValue.ToLower().Contains(term)));
+        }
+
+        if (filter.FromUtc.HasValue)
+            query = query.Where(a => a.CreatedAtUtc >= filter.FromUtc.Value);
+
+        if (filter.ToUtc.HasValue)
+            query = query.Where(a => a.CreatedAtUtc <= filter.ToUtc.Value);
+
+        var descending = string.Equals(filter.SortDir, "desc", StringComparison.OrdinalIgnoreCase);
+        query = descending
+            ? query.OrderByDescending(a => a.CreatedAtUtc).ThenByDescending(a => a.Id)
+            : query.OrderBy(a => a.CreatedAtUtc).ThenBy(a => a.Id);
+
+        var page = Math.Max(1, filter.Page);
+        var pageSize = Math.Clamp(filter.PageSize, 1, 100);
+        var totalCount = await query.CountAsync(cancellationToken);
+
+        var items = await query
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(a => new TicketAuditLogItemDto(
+                a.Id,
+                a.TicketId,
+                a.TicketNumber,
+                a.ActorUserId,
+                a.ActorName,
+                a.ActorRole,
+                a.ActionType.ToString(),
+                a.FieldName,
+                a.OldValue,
+                a.NewValue,
+                a.Notes,
+                a.IsRestricted,
+                a.CreatedAtUtc))
+            .ToListAsync(cancellationToken);
+
+        return ServiceResult<PagedResult<TicketAuditLogItemDto>>.Ok(
+            new PagedResult<TicketAuditLogItemDto>(items, totalCount, page, pageSize));
+    }
+
     public async Task<ServiceResult<TicketDetailDto>> UpdateTicketAsync(
         int ticketId,
         UpdateTicketRequest request,

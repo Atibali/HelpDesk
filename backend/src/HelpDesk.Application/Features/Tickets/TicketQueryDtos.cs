@@ -109,3 +109,29 @@ public sealed record TicketDetailDto(
     IReadOnlyList<TicketApprovalHistoryItemDto>? ApprovalHistory = null,
     string? AssignedToDepartmentName = null,
     bool IsCrossDepartmentAssigned = false);
+
+public sealed class TicketAuditLogFilterQuery
+{
+    public AuditActionType? ActionType { get; set; }
+    public string? Search { get; set; }
+    public DateTime? FromUtc { get; set; }
+    public DateTime? ToUtc { get; set; }
+    public string? SortDir { get; set; } = "asc";
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 20;
+}
+
+public sealed record TicketAuditLogItemDto(
+    long Id,
+    int TicketId,
+    string TicketNumber,
+    int? ActorUserId,
+    string ActorName,
+    string? ActorRole,
+    string ActionType,
+    string? FieldName,
+    string? OldValue,
+    string? NewValue,
+    string? Notes,
+    bool IsRestricted,
+    DateTime CreatedAtUtc);

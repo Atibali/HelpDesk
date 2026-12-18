@@ -33,6 +33,19 @@ public sealed class TicketsController(ITicketService ticketService) : Controller
         return this.ToActionResult(result);
     }
 
+    [HttpGet("{id:int}/history")]
+    [ProducesResponseType(typeof(ApiResponse<PagedResult<TicketAuditLogItemDto>>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetHistory(
+        int id,
+        [FromQuery] TicketAuditLogFilterQuery filter,
+        CancellationToken cancellationToken)
+    {
+        var result = await ticketService.GetTicketHistoryAsync(id, filter, this.GetCurrentUser(), cancellationToken);
+        return this.ToActionResult(result);
+    }
+
     [HttpPost]
     [ProducesResponseType(typeof(ApiResponse<CreateTicketResponse>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
