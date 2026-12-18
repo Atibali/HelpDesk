@@ -98,7 +98,22 @@ describe('TicketDetailComponent approval workflow', () => {
     const ticketServiceMock = {
       getTicketById: vi.fn(() => of({ success: true, message: 'ok', data: baseTicket() })),
       reviewTicket: vi.fn(() => of({ success: true, message: 'Ticket request rejected and closed.', data: rejectedTicket })),
-      getAttachments: vi.fn(() => of({ success: true, message: 'ok', data: [] }))
+      getAttachments: vi.fn(() => of({ success: true, message: 'ok', data: [] })),
+      getTicketHistory: vi.fn(() =>
+        of({
+          success: true,
+          message: 'ok',
+          data: {
+            items: [],
+            totalCount: 0,
+            page: 1,
+            pageSize: 10,
+            totalPages: 0,
+            hasPreviousPage: false,
+            hasNextPage: false
+          }
+        })
+      )
     };
 
     TestBed.configureTestingModule({
@@ -145,5 +160,107 @@ describe('TicketDetailComponent approval workflow', () => {
     expect(host.textContent).toContain('Existing laptop already has 32GB allocated.');
     expect(host.textContent).toContain('Rejected & closed by Morgan Head');
     expect(host.textContent).toContain('Not assigned (rejected)');
+  });
+
+  it('renders chronological activity timeline with actor, action, change details, notes, and filters', () => {
+    const historyPage = {
+      items: [
+        {
+          id: 10,
+          ticketId: 42,
+          ticketNumber: 'TKT-2026-01042',
+          actorUserId: 10,
+          actorName: 'Jamie Employee',
+          actorRole: 'Employee',
+          actionType: 'Created',
+          fieldName: null,
+          oldValue: null,
+          newValue: null,
+          notes: 'Ticket created by employee and submitted to Reporting Head for approval.',
+          isRestricted: false,
+          createdAtUtc: '2026-12-16T06:00:00Z'
+        },
+        {
+          id: 11,
+          ticketId: 42,
+          ticketNumber: 'TKT-2026-01042',
+          actorUserId: 5,
+          actorName: 'Admin User',
+          actorRole: 'Admin',
+          actionType: 'PriorityChanged',
+          fieldName: 'Priority',
+          oldValue: 'Medium',
+          newValue: 'High',
+          notes: 'Priority updated.',
+          isRestricted: false,
+          createdAtUtc: '2026-12-16T06:10:00Z'
+        },
+        {
+          id: 12,
+          ticketId: 42,
+          ticketNumber: 'TKT-2026-01042',
+          actorUserId: 7,
+          actorName: 'Sam Support',
+          actorRole: 'SupportTeam',
+          actionType: 'CommentAdded',
+          fieldName: 'Comment',
+          oldValue: null,
+          newValue: null,
+          notes: 'Internal note added.',
+          isRestricted: true,
+          createdAtUtc: '2026-12-16T06:20:00Z'
+        }
+      ],
+      totalCount: 3,
+      page: 1,
+      pageSize: 10,
+      totalPages: 1,
+      hasPreviousPage: false,
+      hasNextPage: false
+    };
+
+    const ticketServiceMock = {
+      getTicketById: vi.fn(() => of({ success: true, message: 'ok', data: baseTicket() })),
+      getAttachments: vi.fn(() => of({ success: true, message: 'ok', data: [] })),
+      getTicketHistory: vi.fn(() => of({ success: true, message: 'ok', data: historyPage }))
+    };
+
+    TestBed.configureTestingModule({
+      imports: [TicketDetailComponent],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: '42' })) } },
+        { provide: TicketService, useValue: ticketServiceMock }
+      ]
+    });
+
+    const fixture = TestBed.createComponent(TicketDetailComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.textContent).toContain('Activity Timeline (3)');
+    expect(host.textContent).toContain('Priority Changed');
+    expect(host.textContent).toContain('Priority:');
+    expect(host.textContent).toContain('Medium');
+    expect(host.textContent).toContain('High');
+    expect(host.textContent).toContain('Admin User');
+    expect(host.textContent).toContain('Restricted');
+    expect(host.textContent).toContain('Internal note added.');
+
+    const actionSelect = host.querySelector('select[aria-label="Filter activity by action"]') as HTMLSelectElement;
+    expect(actionSelect).toBeTruthy();
+    actionSelect.value = 'PriorityChanged';
+    actionSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(ticketServiceMock.getTicketHistory).toHaveBeenLastCalledWith(
+      42,
+      expect.objectContaining({
+        actionType: 'PriorityChanged',
+        sortDir: 'asc',
+        page: 1,
+        pageSize: 10
+      })
+    );
   });
 });

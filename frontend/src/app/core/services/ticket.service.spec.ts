@@ -135,4 +135,39 @@ describe('TicketService', () => {
     expect(reviewReq.request.method).toBe('POST');
     reviewReq.flush({ success: true, message: 'ok', data: null });
   });
+
+  it('should call ticket history endpoint with filter and pagination params', () => {
+    service
+      .getTicketHistory(10, {
+        actionType: 'StatusChanged',
+        search: 'progress',
+        sortDir: 'desc',
+        page: 2,
+        pageSize: 5
+      })
+      .subscribe();
+
+    const req = httpMock.expectOne((r) =>
+      r.url === `${environment.apiBaseUrl}/tickets/10/history` &&
+      r.params.get('actionType') === 'StatusChanged' &&
+      r.params.get('search') === 'progress' &&
+      r.params.get('sortDir') === 'desc' &&
+      r.params.get('page') === '2' &&
+      r.params.get('pageSize') === '5'
+    );
+    expect(req.request.method).toBe('GET');
+    req.flush({
+      success: true,
+      message: 'ok',
+      data: {
+        items: [],
+        totalCount: 0,
+        page: 2,
+        pageSize: 5,
+        totalPages: 0,
+        hasPreviousPage: true,
+        hasNextPage: false
+      }
+    });
+  });
 });
