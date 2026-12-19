@@ -6,6 +6,7 @@
     <Project Path="src/HelpDesk.Infrastructure/HelpDesk.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/HelpDesk.IntegrationTests/HelpDesk.IntegrationTests.csproj" />
     <Project Path="tests/HelpDesk.UnitTests/HelpDesk.UnitTests.csproj" />
   </Folder>
 </Solution>

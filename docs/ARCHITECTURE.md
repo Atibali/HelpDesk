@@ -38,7 +38,7 @@ flowchart LR
 | --- | --- |
 | `core/` | Singleton services (`HealthService`), API models (`ApiResponse<T>`, `SystemHealth`), and upcoming auth/error interceptors and route guards. |
 | `shared/` | Reusable UI components and layout shells (`MainLayoutComponent` with sidebar navigation, responsive drawer, and topbar health indicator). |
-| `features/` | Feature pages (`OverviewComponent`, `ComingSoonComponent` placeholders for tickets, ticket creation, login, and admin modules). |
+| `features/` | Feature pages (`OverviewComponent`, `LoginComponent`, `TicketListComponent`, `CreateTicketComponent`, `TicketDetailComponent`, `SupportDashboardComponent`, `SupportCapacityComponent`, `ReportingHeadDashboardComponent`, `TeamDirectoryComponent`, `AdminDashboardComponent`, `AdminSettingsComponent`, `UserManagementComponent`, `NotificationsComponent`). |
 | `environments/` | Build-time environment configuration (`environment.ts`, `environment.development.ts`) mapped via `angular.json` `fileReplacements`. |
 
 ---
@@ -55,6 +55,7 @@ erDiagram
     Users ||--o| SupportProfiles : "UserId"
     Users ||--o{ Tickets : "CreatedByUserId"
     Users ||--o{ Tickets : "AssignedToUserId"
+    Users ||--o{ Tickets : "ReviewedByUserId"
     Tickets ||--o{ TicketAttachments : "TicketId"
     Tickets ||--o{ TicketComments : "TicketId"
     Tickets ||--o{ TicketAssignmentLogs : "TicketId"

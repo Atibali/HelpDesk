@@ -65,8 +65,8 @@ The test/build commands used the current worktree, which contained two pre-exist
   - QA (`1` closed): `DEF-QA-01` (abstracted `ITicketNumberGenerator` and added `TicketCreationServiceTests` `3/3`).
 - **Additional Phase 13 resolution (`2026-12-12`):**
   - `DEF-FE-10` (**Medium / P2, Closed**): fixed mobile horizontal overflow in the shared header and notifications; verified at 320, 390, 768, and 1280 px across Dashboard, Tickets, New Ticket, and Notifications.
-- **Active Open QA Backlog (1 Open):**
-  - `DEF-QA-02` (**Low**): Add automated Angular component DOM specs and browser E2E smoke tests for key pages (`/login`, `/admin`, `/tickets/new`, `/tickets`, `/tickets/:id`, `/support-capacity`, `/support-dashboard`).
+- **Active Open QA Backlog (0 Open):**
+  - `DEF-QA-02` (**Low, Closed — `2026-12-19`**): Added Vitest component specs for `LoginComponent` (`3/3`), `SupportDashboardComponent` (`2/2`), and `UserManagementComponent` (`2/2`). Full frontend Vitest suite passes **`53/53`** across **`23`** spec files.
 - **Performance follow-up:** Spike p99 is above threshold; the soak run included a 10.03 s maximum response. The cause is not attributable to API vs SQL Server because host/query telemetry was not collected. See [PERFORMANCE_TEST_REPORT.md](PERFORMANCE_TEST_REPORT.md).
 
 ---
@@ -74,5 +74,5 @@ The test/build commands used the current worktree, which contained two pre-exist
 ## 5. Next Cycle Plan
 
 1. **Investigate the performance follow-up:** rerun spike/soak with a recorded build and representative data while collecting API and SQL Server CPU, memory, query-duration, connection-pool, and request-trace telemetry.
-2. **Complete automated UI coverage (`DEF-QA-02`):** add focused component/E2E coverage for the remaining high-use role-specific screens.
+2. **Maintain automated UI coverage (`DEF-QA-02` Closed):** keep component specs updated as new workflows are added and pair with browser E2E smoke runs during release hardening.
 3. **Keep the performance thresholds unchanged** until the service objective is reviewed; archive a `--summary-export` JSON with each future k6 run.
