@@ -97,4 +97,41 @@ public sealed class AuthAndSecurityIntegrationTests : IClassFixture<HelpDeskWebA
         Assert.Equal(HttpStatusCode.OK, (await headClient.GetAsync("/api/reporting-head/dashboard")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await supportClient.GetAsync("/api/support/dashboard")).StatusCode);
     }
+
+    [Fact]
+    public async Task ApiResponses_IncludeSecurityAndCacheControlHeaders()
+    {
+        using var client = await _factory.CreateAuthenticatedClientAsync("employee1@helpdesk.local", "Password123!");
+
+        var response = await client.GetAsync("/api/auth/me");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Equal("DENY", response.Headers.GetValues("X-Frame-Options").Single());
+        Assert.Equal("strict-origin-when-cross-origin", response.Headers.GetValues("Referrer-Policy").Single());
+        Assert.Equal("camera=(), microphone=(), geolocation=()", response.Headers.GetValues("Permissions-Policy").Single());
+        Assert.Contains("default-src 'none'", response.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Contains("frame-ancestors 'none'", response.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Contains("no-store", response.Headers.CacheControl?.ToString());
+    }
+
+    [Fact]
+    public async Task Login_ExceedingRateLimit_ReturnsTooManyRequests()
+    {
+        using var limitedFactory = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("RateLimiting:LoginPermitLimit", "2");
+            builder.UseSetting("RateLimiting:LoginWindowSeconds", "60");
+        });
+        using var client = limitedFactory.CreateClient();
+
+        var payload = new LoginRequest { Email = "employee1@helpdesk.local", Password = "WrongPassword!" };
+        var first = await client.PostAsJsonAsync("/api/auth/login", payload);
+        var second = await client.PostAsJsonAsync("/api/auth/login", payload);
+        var third = await client.PostAsJsonAsync("/api/auth/login", payload);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, second.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
+    }
 }

@@ -29,6 +29,8 @@ public sealed class HelpDeskWebApplicationFactory : WebApplicationFactory<Progra
         builder.UseSetting("Jwt:Audience", "HelpDesk.IntegrationTests");
         builder.UseSetting("Jwt:SecretKey", "IntegrationTestsOnly_SecretKey_32CharactersMinimum");
         builder.UseSetting("Jwt:AccessTokenExpirationMinutes", "60");
+        builder.UseSetting("RateLimiting:LoginPermitLimit", "100");
+        builder.UseSetting("RateLimiting:LoginWindowSeconds", "60");
 
         builder.ConfigureServices(services =>
         {
