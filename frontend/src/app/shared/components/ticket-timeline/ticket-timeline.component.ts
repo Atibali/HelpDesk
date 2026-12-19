@@ -5,11 +5,14 @@ import { FormsModule } from '@angular/forms';
 import { AuditActionType, TicketAuditLogItem } from '../../../core/models/ticket.model';
 import { TicketService } from '../../../core/services/ticket.service';
 import { PaginationComponent } from '../pagination/pagination.component';
+import { StatusBadgeComponent } from '../status-badge/status-badge.component';
+import { UiCardComponent } from '../ui-card/ui-card.component';
+import { getAuditActionTone } from '../../utils/ticket-ui.utils';
 
 @Component({
   selector: 'app-ticket-timeline',
   standalone: true,
-  imports: [DatePipe, FormsModule, PaginationComponent],
+  imports: [DatePipe, FormsModule, PaginationComponent, UiCardComponent, StatusBadgeComponent],
   templateUrl: './ticket-timeline.component.html',
   styleUrl: './ticket-timeline.component.scss'
 })
@@ -130,5 +133,9 @@ export class TicketTimelineComponent implements OnChanges {
   protected formatActionLabel(actionType: string): string {
     const match = this.auditActionOptions.find((opt) => opt.value === actionType);
     return match ? match.label : actionType;
+  }
+
+  protected getActionTone(actionType: string) {
+    return getAuditActionTone(actionType);
   }
 }

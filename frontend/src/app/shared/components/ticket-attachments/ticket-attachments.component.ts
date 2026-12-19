@@ -3,6 +3,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, Input, OnChanges, SimpleChanges, inject, signal } from '@angular/core';
 import { TicketAttachment } from '../../../core/models/ticket.model';
 import { TicketService } from '../../../core/services/ticket.service';
+import { StatusBadgeComponent } from '../status-badge/status-badge.component';
+import { UiCardComponent } from '../ui-card/ui-card.component';
 import {
   formatFileSize,
   getFileExtension,
@@ -13,7 +15,7 @@ import {
 @Component({
   selector: 'app-ticket-attachments',
   standalone: true,
-  imports: [DatePipe],
+  imports: [DatePipe, UiCardComponent, StatusBadgeComponent],
   templateUrl: './ticket-attachments.component.html',
   styleUrl: './ticket-attachments.component.scss'
 })

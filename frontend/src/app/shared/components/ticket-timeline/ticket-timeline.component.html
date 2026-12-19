@@ -1,13 +1,33 @@
-<section class="card timeline-card">
-  <div class="card-head-inline">
-    <h2>Activity Timeline ({{ totalCount() }})</h2>
-    <button type="button" class="btn-secondary btn-compact" (click)="toggleSortDir()">
-      {{ sortDir() === 'asc' ? 'Oldest first' : 'Newest first' }}
-    </button>
-  </div>
+<app-ui-card [title]="'Activity Timeline (' + totalCount() + ')'">
+  <svg
+    card-icon
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    class="card-header-icon"
+    aria-hidden="true"
+  >
+    <path d="M12 8v4l3 3" />
+    <circle cx="12" cy="12" r="10" />
+  </svg>
+
+  <button
+    card-actions
+    type="button"
+    class="hd-btn hd-btn-secondary hd-btn-sm"
+    (click)="toggleSortDir()"
+  >
+    {{ sortDir() === 'asc' ? 'Oldest first' : 'Newest first' }}
+  </button>
 
   <div class="timeline-filters">
     <select
+      class="hd-select filter-select"
       aria-label="Filter activity by action"
       [ngModel]="actionFilter()"
       (ngModelChange)="onActionFilterChange($event)"
@@ -20,13 +40,14 @@
 
     <div class="timeline-search">
       <input
+        class="hd-input"
         type="search"
         aria-label="Search activity timeline"
         [(ngModel)]="search"
         (keyup.enter)="onSearch()"
         placeholder="Search actor, field, or notes..."
       />
-      <button type="button" class="btn-secondary btn-compact" (click)="onSearch()">
+      <button type="button" class="hd-btn hd-btn-secondary hd-btn-sm" (click)="onSearch()">
         Filter
       </button>
     </div>
@@ -35,31 +56,43 @@
   @if (loading()) {
     <p class="empty-note">Loading activity timeline...</p>
   } @else if (errorMessage()) {
-    <div class="banner-error">{{ errorMessage() }}</div>
+    <div class="hd-banner hd-banner-error">{{ errorMessage() }}</div>
   } @else if (items().length === 0) {
     <p class="empty-note">No matching activity records found.</p>
   } @else {
     <ol class="timeline-list">
       @for (entry of items(); track entry.id) {
         <li class="timeline-item" [class.restricted]="entry.isRestricted">
-          <span class="timeline-marker" [attr.data-action]="entry.actionType"></span>
+          <div class="timeline-line" aria-hidden="true"></div>
+          <span
+            class="timeline-marker"
+            [attr.data-tone]="getActionTone(entry.actionType)"
+            aria-hidden="true"
+          >
+            <span class="timeline-marker-dot"></span>
+          </span>
+
           <div class="timeline-content">
             <div class="timeline-head">
               <div class="timeline-action-group">
-                <span class="timeline-action-badge" [attr.data-action]="entry.actionType">
-                  {{ formatActionLabel(entry.actionType) }}
-                </span>
+                <app-status-badge
+                  [label]="formatActionLabel(entry.actionType)"
+                  [tone]="getActionTone(entry.actionType)"
+                  size="sm"
+                />
                 @if (entry.isRestricted) {
-                  <span class="internal-tag">Restricted</span>
+                  <app-status-badge label="Restricted" tone="rose" size="sm" />
                 }
               </div>
-              <span class="timeline-time">{{ entry.createdAtUtc | date: 'medium' }}</span>
+              <time class="timeline-time hd-tabular">
+                {{ entry.createdAtUtc | date: 'medium' }}
+              </time>
             </div>
 
             <p class="timeline-actor">
               <strong>{{ entry.actorName }}</strong>
               @if (entry.actorRole) {
-                <span class="actor-role">{{ entry.actorRole }}</span>
+                <span class="hd-role-tag">{{ entry.actorRole }}</span>
               }
             </p>
 
@@ -98,4 +131,4 @@
       (pageSizeChange)="onPageSizeChange($event)"
     />
   }
-</section>
+</app-ui-card>

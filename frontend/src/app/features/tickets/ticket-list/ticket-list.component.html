@@ -6,57 +6,82 @@
     </div>
 
     @if (isEmployee()) {
-      <a class="btn-primary" routerLink="/tickets/new">+ Raise New Ticket</a>
+      <a class="hd-btn hd-btn-primary" routerLink="/tickets/new">+ Raise New Ticket</a>
     }
   </header>
 
-  <section class="panel">
+  <section class="hd-card">
     <div class="filter-bar">
       <input
         type="search"
-        class="search-input"
+        class="hd-input search-input"
         placeholder="Search ticket #, title, or description..."
         [(ngModel)]="search"
         (keyup.enter)="applyFilters()"
       />
 
-      <select [(ngModel)]="selectedStatus" (change)="applyFilters()" aria-label="Filter by status">
+      <select
+        class="hd-select filter-select"
+        [(ngModel)]="selectedStatus"
+        (change)="applyFilters()"
+        aria-label="Filter by status"
+      >
         <option value="">All Statuses</option>
         @for (status of statuses; track status) {
           <option [value]="status">{{ formatStatusLabel(status) }}</option>
         }
       </select>
 
-      <select [(ngModel)]="selectedReviewStatus" (change)="applyFilters()" aria-label="Filter by approval status">
+      <select
+        class="hd-select filter-select"
+        [(ngModel)]="selectedReviewStatus"
+        (change)="applyFilters()"
+        aria-label="Filter by approval status"
+      >
         <option value="">All Approvals</option>
         @for (rStatus of reviewStatuses; track rStatus) {
           <option [value]="rStatus">{{ rStatus }}</option>
         }
       </select>
 
-      <select [(ngModel)]="selectedCategory" (change)="applyFilters()" aria-label="Filter by category">
+      <select
+        class="hd-select filter-select"
+        [(ngModel)]="selectedCategory"
+        (change)="applyFilters()"
+        aria-label="Filter by category"
+      >
         <option value="">All Categories</option>
         @for (cat of categories; track cat) {
           <option [value]="cat">{{ cat }}</option>
         }
       </select>
 
-      <select [(ngModel)]="selectedPriority" (change)="applyFilters()" aria-label="Filter by priority">
+      <select
+        class="hd-select filter-select"
+        [(ngModel)]="selectedPriority"
+        (change)="applyFilters()"
+        aria-label="Filter by priority"
+      >
         <option value="">All Priorities</option>
         @for (priority of priorities; track priority) {
           <option [value]="priority">{{ priority }}</option>
         }
       </select>
 
-      <select [(ngModel)]="sortOption" (change)="applyFilters()" aria-label="Sort tickets">
+      <select
+        class="hd-select filter-select"
+        [(ngModel)]="sortOption"
+        (change)="applyFilters()"
+        aria-label="Sort tickets"
+      >
         <option value="createdAt:desc">Newest First</option>
         <option value="createdAt:asc">Oldest First</option>
         <option value="priority:desc">Highest Priority</option>
         <option value="updatedAt:desc">Recently Updated</option>
       </select>
 
-      <button type="button" class="btn-secondary" (click)="applyFilters()">Search</button>
-      <button type="button" class="btn-ghost" (click)="resetFilters()">Reset</button>
+      <button type="button" class="hd-btn hd-btn-secondary" (click)="applyFilters()">Search</button>
+      <button type="button" class="hd-btn hd-btn-ghost" (click)="resetFilters()">Reset</button>
     </div>
 
     @if (loading()) {
@@ -67,14 +92,14 @@
     } @else if (errorMessage(); as err) {
       <div class="state-panel error" role="alert">
         <p>{{ err }}</p>
-        <button type="button" class="btn-secondary" (click)="loadTickets()">Retry</button>
+        <button type="button" class="hd-btn hd-btn-secondary" (click)="loadTickets()">Retry</button>
       </div>
     } @else if (tickets().length === 0) {
       <div class="state-panel empty">
         <h3>No tickets found</h3>
         <p>Try adjusting your search or filter criteria.</p>
         @if (isEmployee()) {
-          <a class="btn-primary" routerLink="/tickets/new">Raise Your First Ticket</a>
+          <a class="hd-btn hd-btn-primary" routerLink="/tickets/new">Raise Your First Ticket</a>
         }
       </div>
     } @else {
@@ -96,40 +121,45 @@
           <tbody>
             @for (ticket of tickets(); track ticket.id) {
               <tr>
-                <td>
-                  <a class="ticket-number" [routerLink]="['/tickets', ticket.id]">
-                    {{ ticket.ticketNumber }}
+                <td class="nowrap-cell">
+                  <a class="ticket-number-link" [routerLink]="['/tickets', ticket.id]">
+                    <app-status-badge
+                      [label]="ticket.ticketNumber"
+                      tone="indigo"
+                      [mono]="true"
+                      size="sm"
+                    />
                   </a>
                 </td>
-                <td>
+                <td class="subject-cell">
                   <a class="ticket-title" [routerLink]="['/tickets', ticket.id]">
                     {{ ticket.title }}
                   </a>
-                  <div class="ticket-meta">
-                    <span>{{ ticket.category }}</span>
-                    @if (ticket.attachmentCount > 0) {
-                      <span>• {{ ticket.attachmentCount }} attachment(s)</span>
-                    }
-                  </div>
+                  <div class="secondary-cell">{{ ticket.category }}</div>
                 </td>
-                <td>
-                  <span class="priority-pill" [attr.data-priority]="ticket.priority">
-                    {{ ticket.priority }}
-                  </span>
+                <td class="nowrap-cell">
+                  <app-status-badge
+                    [label]="ticket.priority"
+                    [tone]="getPriorityTone(ticket.priority)"
+                    size="sm"
+                  />
                 </td>
-                <td>
-                  <span class="status-pill" [attr.data-status]="ticket.status">
-                    {{ formatStatusLabel(ticket.status) }}
-                  </span>
+                <td class="nowrap-cell">
+                  <app-status-badge
+                    [label]="formatStatusLabel(ticket.status)"
+                    [tone]="getStatusTone(ticket.status)"
+                    [showDot]="true"
+                    size="sm"
+                  />
                 </td>
-                <td>
-                  <span class="approval-pill" [attr.data-review]="ticket.reviewStatus">
-                    {{ ticket.reviewStatus }}
-                  </span>
+                <td class="nowrap-cell">
+                  <app-status-badge
+                    [label]="ticket.reviewStatus"
+                    [tone]="getReviewTone(ticket.reviewStatus)"
+                    size="sm"
+                  />
                   @if (ticket.requiresReportingHeadResolution) {
                     <div class="approval-warn">Needs Reporting Head</div>
-                  } @else if (ticket.reviewRemarks) {
-                    <div class="secondary-cell" [title]="ticket.reviewRemarks">{{ ticket.reviewRemarks }}</div>
                   }
                 </td>
                 <td>
@@ -142,29 +172,35 @@
                     (ticket.status === 'Resolved' || ticket.status === 'Closed')
                   ) {
                     <div class="primary-cell">{{ ticket.resolvedByName }}</div>
-                    <span class="assign-pill assigned">Resolved by</span>
+                    <app-status-badge label="Resolved by" tone="emerald" size="sm" />
                   } @else if (ticket.reviewStatus === 'Rejected' && ticket.reviewedByName) {
                     <div class="primary-cell">{{ ticket.reviewedByName }}</div>
-                    <span class="assign-pill rejected">Rejected by</span>
+                    <app-status-badge label="Rejected by" tone="rose" size="sm" />
                   } @else if (ticket.assignedToName) {
                     <div class="primary-cell">{{ ticket.assignedToName }}</div>
                     <div class="assign-meta">
-                      <span class="assign-pill assigned">{{ ticket.assignmentState || 'Assigned' }}</span>
+                      <app-status-badge
+                        [label]="ticket.assignmentState || 'Assigned'"
+                        tone="violet"
+                        size="sm"
+                      />
                       @if (ticket.assignedToDepartmentName) {
                         <span class="secondary-cell">{{ ticket.assignedToDepartmentName }}</span>
                       }
                       @if (ticket.isCrossDepartmentAssigned) {
-                        <span class="cross-dept-pill">Cross-Dept</span>
+                        <app-status-badge label="Cross-Dept" tone="amber" size="sm" />
                       }
                     </div>
                   } @else if (ticket.isQueuedForAssignment) {
-                    <span class="assign-pill queued">Queued</span>
+                    <app-status-badge label="Queued" tone="amber" size="sm" />
                   } @else {
-                    <span class="assign-pill unassigned">Unassigned</span>
+                    <app-status-badge label="Unassigned" tone="slate" size="sm" />
                   }
                 </td>
-                <td>{{ ticket.createdAtUtc | date: 'mediumDate' }}</td>
-                <td class="actions-col">
+                <td class="nowrap-cell hd-tabular date-cell">
+                  {{ ticket.createdAtUtc | date: 'mediumDate' }}
+                </td>
+                <td class="actions-col nowrap-cell">
                   <a class="view-link" [routerLink]="['/tickets', ticket.id]">Details →</a>
                 </td>
               </tr>

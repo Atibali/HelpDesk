@@ -129,9 +129,11 @@ describe('TicketDetailComponent approval workflow', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.textContent).toContain('Reporting Head Approval');
+    expect(host.textContent).toContain('Ticket Metadata');
+    expect(host.textContent).toContain('Approval Summary');
     expect(host.textContent).toContain('Morgan Head');
-    expect(host.textContent).toContain('Approval History');
+    expect(host.textContent).not.toContain('Reporting Head Approval');
+    expect(host.textContent).not.toContain('Assignment Activity');
 
     const rejectBtn = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Reject');
     expect(rejectBtn).toBeDefined();

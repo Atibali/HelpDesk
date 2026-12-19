@@ -14,11 +14,17 @@ import {
 import { AuthService } from '../../../core/services/auth.service';
 import { TicketService } from '../../../core/services/ticket.service';
 import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
+import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
+import {
+  getPriorityTone,
+  getReviewTone,
+  getStatusTone
+} from '../../../shared/utils/ticket-ui.utils';
 
 @Component({
   selector: 'app-ticket-list',
   standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe, PaginationComponent],
+  imports: [FormsModule, RouterLink, DatePipe, PaginationComponent, StatusBadgeComponent],
   templateUrl: './ticket-list.component.html',
   styleUrl: './ticket-list.component.scss'
 })
@@ -29,6 +35,10 @@ export class TicketListComponent implements OnInit {
   protected readonly loading = signal(true);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly pagedResult = signal<PagedResult<TicketListItem> | null>(null);
+
+  protected readonly getStatusTone = getStatusTone;
+  protected readonly getPriorityTone = getPriorityTone;
+  protected readonly getReviewTone = getReviewTone;
 
   protected readonly isEmployee = computed(() => this.authService.userRole() === 'Employee');
 

@@ -10,8 +10,17 @@ import {
   TicketPriority
 } from '../../../core/models/ticket.model';
 import { TicketService } from '../../../core/services/ticket.service';
+import { CollapsibleSectionComponent } from '../../../shared/components/collapsible-section/collapsible-section.component';
+import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { TicketAttachmentsComponent } from '../../../shared/components/ticket-attachments/ticket-attachments.component';
 import { TicketTimelineComponent } from '../../../shared/components/ticket-timeline/ticket-timeline.component';
+import { UiCardComponent } from '../../../shared/components/ui-card/ui-card.component';
+import {
+  getInitials,
+  getPriorityTone,
+  getReviewTone,
+  getStatusTone
+} from '../../../shared/utils/ticket-ui.utils';
 import { trimmedMinLength } from '../../../shared/utils/trimmed-min-length.validator';
 
 type ActionPanel = 'none' | 'edit' | 'resolve' | 'reopen' | 'close' | 'review';
@@ -19,7 +28,17 @@ type ActionPanel = 'none' | 'edit' | 'resolve' | 'reopen' | 'close' | 'review';
 @Component({
   selector: 'app-ticket-detail',
   standalone: true,
-  imports: [RouterLink, DatePipe, ReactiveFormsModule, FormsModule, TicketAttachmentsComponent, TicketTimelineComponent],
+  imports: [
+    RouterLink,
+    DatePipe,
+    ReactiveFormsModule,
+    FormsModule,
+    TicketAttachmentsComponent,
+    TicketTimelineComponent,
+    UiCardComponent,
+    StatusBadgeComponent,
+    CollapsibleSectionComponent
+  ],
   templateUrl: './ticket-detail.component.html',
   styleUrl: './ticket-detail.component.scss'
 })
@@ -36,6 +55,12 @@ export class TicketDetailComponent implements OnInit {
   protected readonly activePanel = signal<ActionPanel>('none');
   protected readonly ticket = signal<TicketDetail | null>(null);
   protected readonly timelineRefreshTick = signal(0);
+  protected readonly copiedTicketId = signal(false);
+
+  protected readonly getStatusTone = getStatusTone;
+  protected readonly getPriorityTone = getPriorityTone;
+  protected readonly getReviewTone = getReviewTone;
+  protected readonly getInitials = getInitials;
 
   protected readonly categories: TicketCategory[] = ['Hardware', 'Software', 'Network', 'Access'];
   protected readonly priorities: TicketPriority[] = ['Low', 'Medium', 'High', 'Critical'];
@@ -259,6 +284,19 @@ export class TicketDetailComponent implements OnInit {
 
   protected formatStatusLabel(status: string): string {
     return status === 'InProgress' ? 'In Progress' : status;
+  }
+
+  protected copyTicketNumber(ticketNumber: string): void {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(ticketNumber);
+    }
+    this.copiedTicketId.set(true);
+    setTimeout(() => this.copiedTicketId.set(false), 1800);
+  }
+
+  protected dismissActionFeedback(): void {
+    this.actionSuccess.set(null);
+    this.actionError.set(null);
   }
 
   private runAction(call: () => ReturnType<TicketService['getTicketById']>): void {

@@ -1,112 +1,236 @@
 <div class="detail-page">
   <div class="top-nav">
-    <a class="back-link" routerLink="/tickets">← Back to Tickets</a>
+    <div class="breadcrumb">
+      <a class="back-link" routerLink="/tickets">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m12 19-7-7 7-7" />
+          <path d="M19 12H5" />
+        </svg>
+        <span>Tickets</span>
+      </a>
+      @if (ticket(); as t) {
+        <span class="breadcrumb-sep" aria-hidden="true">/</span>
+        <app-status-badge [label]="t.ticketNumber" tone="slate" [mono]="true" size="sm" />
+      }
+    </div>
+
+    @if (ticket(); as t) {
+      <button
+        type="button"
+        class="hd-btn hd-btn-secondary hd-btn-sm"
+        (click)="copyTicketNumber(t.ticketNumber)"
+        aria-label="Copy ticket ID"
+      >
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+        </svg>
+        <span>{{ copiedTicketId() ? 'Copied!' : 'Copy ticket ID' }}</span>
+      </button>
+    }
   </div>
 
   @if (loading()) {
-    <div class="state-card">
+    <div class="hd-card state-card">
       <div class="spinner" aria-hidden="true"></div>
       <span>Loading ticket details...</span>
     </div>
   } @else if (errorMessage(); as err) {
-    <div class="state-card error" role="alert">
+    <div class="hd-card state-card error" role="alert">
       <h2>Unable to open ticket</h2>
       <p>{{ err }}</p>
       <div class="state-actions">
-        <a class="btn-secondary" routerLink="/tickets">Back to Tickets</a>
-        <button type="button" class="btn-primary" (click)="loadTicket()">Retry</button>
+        <a class="hd-btn hd-btn-secondary" routerLink="/tickets">Back to Tickets</a>
+        <button type="button" class="hd-btn hd-btn-primary" (click)="loadTicket()">Retry</button>
       </div>
     </div>
   } @else if (ticket(); as t) {
-    <header class="ticket-header-card">
+    @if (t.requiresReportingHeadResolution) {
+      <div class="hd-banner hd-banner-warn" role="status">
+        <span>
+          This ticket is pending approval, but the {{ t.departmentName }} department currently has no
+          active Reporting Head assigned. An administrator must assign a Reporting Head before it can
+          be approved for support assignment.
+        </span>
+      </div>
+    }
+
+    @if (actionSuccess(); as ok) {
+      <div class="hd-banner hd-banner-info" role="status">
+        <span>{{ ok }}</span>
+        <button
+          type="button"
+          class="banner-close"
+          (click)="dismissActionFeedback()"
+          aria-label="Dismiss message"
+        >
+          ×
+        </button>
+      </div>
+    }
+
+    @if (actionError(); as err) {
+      <div class="hd-banner hd-banner-error" role="alert">
+        <span>{{ err }}</span>
+        <button
+          type="button"
+          class="banner-close"
+          (click)="dismissActionFeedback()"
+          aria-label="Dismiss error"
+        >
+          ×
+        </button>
+      </div>
+    }
+
+    <!-- Ticket Hero Card -->
+    <header class="hd-card hero-card">
       <div class="header-top">
-        <div>
+        <div class="hero-main">
           <div class="header-badges">
-            <span class="ticket-code">{{ t.ticketNumber }}</span>
-            <span class="status-pill" [attr.data-status]="t.status">{{ formatStatusLabel(t.status) }}</span>
-            <span class="approval-pill" [attr.data-review]="t.reviewStatus">Approval: {{ t.reviewStatus }}</span>
-            <span class="priority-pill" [attr.data-priority]="t.priority">{{ t.priority }} Priority</span>
-            <span class="meta-chip">{{ t.category }}</span>
+            <app-status-badge [label]="t.ticketNumber" tone="indigo" [mono]="true" />
+            <app-status-badge
+              [label]="formatStatusLabel(t.status)"
+              [tone]="getStatusTone(t.status)"
+              [showDot]="true"
+            />
+            <app-status-badge [label]="t.reviewStatus" [tone]="getReviewTone(t.reviewStatus)" />
+            <app-status-badge
+              [label]="t.priority + ' Priority'"
+              [tone]="getPriorityTone(t.priority)"
+            />
+            <app-status-badge [label]="t.category" tone="slate" />
           </div>
-          <h1>{{ t.title }}</h1>
-          <p class="header-sub">
-            Opened by <strong>{{ t.createdByName }}</strong> ({{ t.departmentName }}) on
-            {{ t.createdAtUtc | date: 'medium' }}
+
+          <h1 class="hero-title">{{ t.title }}</h1>
+
+          <p class="hero-sub">
+            Opened by <strong>{{ t.createdByName }}</strong> ({{ t.departmentName }}) ·
+            <time class="hd-tabular">{{ t.createdAtUtc | date: 'medium' }}</time>
           </p>
         </div>
 
         <div class="workflow-actions">
           @if (t.availableActions.canUpdateDetails) {
-            <button type="button" class="btn-secondary" [disabled]="working()" (click)="openPanel('edit')">
+            <button
+              type="button"
+              class="hd-btn hd-btn-secondary"
+              [disabled]="working()"
+              (click)="openPanel('edit')"
+            >
               Edit
             </button>
           }
           @if (t.availableActions.canStartWork) {
-            <button type="button" class="btn-primary" [disabled]="working()" (click)="startWork()">
+            <button
+              type="button"
+              class="hd-btn hd-btn-primary"
+              [disabled]="working()"
+              (click)="startWork()"
+            >
               Start Work
             </button>
           }
           @if (t.availableActions.canResolve) {
-            <button type="button" class="btn-success" [disabled]="working()" (click)="openPanel('resolve')">
+            <button
+              type="button"
+              class="hd-btn hd-btn-success"
+              [disabled]="working()"
+              (click)="openPanel('resolve')"
+            >
               Resolve
             </button>
           }
           @if (t.availableActions.canReopen) {
-            <button type="button" class="btn-warn" [disabled]="working()" (click)="openPanel('reopen')">
+            <button
+              type="button"
+              class="hd-btn hd-btn-warn"
+              [disabled]="working()"
+              (click)="openPanel('reopen')"
+            >
               Reopen
             </button>
           }
           @if (t.availableActions.canClose) {
-            <button type="button" class="btn-secondary" [disabled]="working()" (click)="openPanel('close')">
+            <button
+              type="button"
+              class="hd-btn hd-btn-secondary"
+              [disabled]="working()"
+              (click)="openPanel('close')"
+            >
               Close
             </button>
           }
           @if (t.availableActions.canReview) {
-            <button type="button" class="btn-success" [disabled]="working()" (click)="openApprovalPanel('Approved')">
+            <button
+              type="button"
+              class="hd-btn hd-btn-success"
+              [disabled]="working()"
+              (click)="openApprovalPanel('Approved')"
+            >
               Approve
             </button>
-            <button type="button" class="btn-danger" [disabled]="working()" (click)="openApprovalPanel('Rejected')">
+            <button
+              type="button"
+              class="hd-btn hd-btn-danger"
+              [disabled]="working()"
+              (click)="openApprovalPanel('Rejected')"
+            >
               Reject
             </button>
           }
         </div>
       </div>
 
-      @if (t.requiresReportingHeadResolution) {
-        <div class="banner banner-warn" role="status">
-          This ticket is pending approval, but the {{ t.departmentName }} department currently has no active Reporting Head assigned. An administrator must assign a Reporting Head before it can be approved for support assignment.
-        </div>
-      }
-      @if (actionSuccess(); as ok) {
-        <div class="banner banner-success" role="status">{{ ok }}</div>
-      }
-      @if (actionError(); as err) {
-        <div class="banner banner-error" role="alert">{{ err }}</div>
-      }
-
       @if (activePanel() === 'edit') {
         <form [formGroup]="editForm" (ngSubmit)="submitEdit()" class="inline-panel">
           <h3>Update Ticket Details</h3>
-          <div class="field">
+          <div class="hd-field">
             <label for="editTitle">Title</label>
-            <input id="editTitle" type="text" formControlName="title" maxlength="200" />
+            <input id="editTitle" class="hd-input" type="text" formControlName="title" maxlength="200" />
           </div>
-          <div class="field">
+          <div class="hd-field">
             <label for="editDesc">Description</label>
-            <textarea id="editDesc" rows="4" formControlName="description" maxlength="4000"></textarea>
+            <textarea
+              id="editDesc"
+              class="hd-textarea"
+              rows="4"
+              formControlName="description"
+              maxlength="4000"
+            ></textarea>
           </div>
           <div class="panel-row">
-            <div class="field">
+            <div class="hd-field">
               <label for="editCat">Category</label>
-              <select id="editCat" formControlName="category">
+              <select id="editCat" class="hd-select" formControlName="category">
                 @for (c of categories; track c) {
                   <option [value]="c">{{ c }}</option>
                 }
               </select>
             </div>
-            <div class="field">
+            <div class="hd-field">
               <label for="editPri">Priority</label>
-              <select id="editPri" formControlName="priority">
+              <select id="editPri" class="hd-select" formControlName="priority">
                 @for (p of priorities; track p) {
                   <option [value]="p">{{ p }}</option>
                 }
@@ -114,8 +238,12 @@
             </div>
           </div>
           <div class="panel-actions">
-            <button type="button" class="btn-secondary" (click)="openPanel('none')">Cancel</button>
-            <button type="submit" class="btn-primary" [disabled]="working()">Save Changes</button>
+            <button type="button" class="hd-btn hd-btn-secondary" (click)="openPanel('none')">
+              Cancel
+            </button>
+            <button type="submit" class="hd-btn hd-btn-primary" [disabled]="working()">
+              Save Changes
+            </button>
           </div>
         </form>
       }
@@ -123,18 +251,26 @@
       @if (activePanel() === 'resolve') {
         <div class="inline-panel">
           <h3>Resolve Ticket</h3>
-          <div class="field">
+          <div class="hd-field">
             <label for="resNotes">Resolution Notes *</label>
             <textarea
               id="resNotes"
+              class="hd-textarea"
               rows="3"
               [(ngModel)]="resolutionNotes"
               placeholder="Summarize the root cause and fix applied..."
             ></textarea>
           </div>
           <div class="panel-actions">
-            <button type="button" class="btn-secondary" (click)="openPanel('none')">Cancel</button>
-            <button type="button" class="btn-success" [disabled]="working()" (click)="submitResolve()">
+            <button type="button" class="hd-btn hd-btn-secondary" (click)="openPanel('none')">
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="hd-btn hd-btn-success"
+              [disabled]="working()"
+              (click)="submitResolve()"
+            >
               Confirm Resolve
             </button>
           </div>
@@ -144,18 +280,26 @@
       @if (activePanel() === 'reopen') {
         <div class="inline-panel">
           <h3>Reopen Ticket</h3>
-          <div class="field">
+          <div class="hd-field">
             <label for="reopenReason">Reason *</label>
             <textarea
               id="reopenReason"
+              class="hd-textarea"
               rows="3"
               [(ngModel)]="reopenReason"
               placeholder="Describe why the issue needs further attention..."
             ></textarea>
           </div>
           <div class="panel-actions">
-            <button type="button" class="btn-secondary" (click)="openPanel('none')">Cancel</button>
-            <button type="button" class="btn-warn" [disabled]="working()" (click)="submitReopen()">
+            <button type="button" class="hd-btn hd-btn-secondary" (click)="openPanel('none')">
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="hd-btn hd-btn-warn"
+              [disabled]="working()"
+              (click)="submitReopen()"
+            >
               Confirm Reopen
             </button>
           </div>
@@ -165,18 +309,26 @@
       @if (activePanel() === 'close') {
         <div class="inline-panel">
           <h3>Close Ticket</h3>
-          <div class="field">
+          <div class="hd-field">
             <label for="closeRemarks">Closing Remarks (Optional)</label>
             <input
               id="closeRemarks"
+              class="hd-input"
               type="text"
               [(ngModel)]="closeRemarks"
               placeholder="Optional closure note..."
             />
           </div>
           <div class="panel-actions">
-            <button type="button" class="btn-secondary" (click)="openPanel('none')">Cancel</button>
-            <button type="button" class="btn-primary" [disabled]="working()" (click)="submitClose()">
+            <button type="button" class="hd-btn hd-btn-secondary" (click)="openPanel('none')">
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="hd-btn hd-btn-primary"
+              [disabled]="working()"
+              (click)="submitClose()"
+            >
               Confirm Close
             </button>
           </div>
@@ -186,30 +338,45 @@
       @if (activePanel() === 'review') {
         <div class="inline-panel">
           <h3>Reporting Head Approval Decision</h3>
-          <div class="field">
+          <div class="hd-field">
             <label for="reviewDecision">Decision *</label>
-            <select id="reviewDecision" [(ngModel)]="reviewDecision">
+            <select id="reviewDecision" class="hd-select" [(ngModel)]="reviewDecision">
               <option value="Approved">Approved</option>
               <option value="Rejected">Rejected</option>
             </select>
           </div>
-          <div class="field">
+          <div class="hd-field">
             <label for="reviewRemarks">
-              {{ reviewDecision === 'Rejected' ? 'Rejection Reason * (min 5 chars)' : 'Approval Remarks (Optional)' }}
+              {{
+                reviewDecision === 'Rejected'
+                  ? 'Rejection Reason * (min 5 chars)'
+                  : 'Approval Remarks (Optional)'
+              }}
             </label>
             <textarea
               id="reviewRemarks"
+              class="hd-textarea"
               rows="3"
               [(ngModel)]="reviewRemarks"
-              [placeholder]="reviewDecision === 'Rejected' ? 'Explain why this request is rejected...' : 'Enter optional approval remarks...'"
+              [placeholder]="
+                reviewDecision === 'Rejected'
+                  ? 'Explain why this request is rejected...'
+                  : 'Enter optional approval remarks...'
+              "
             ></textarea>
           </div>
           <div class="panel-actions">
-            <button type="button" class="btn-secondary" (click)="openPanel('none')">Cancel</button>
+            <button type="button" class="hd-btn hd-btn-secondary" (click)="openPanel('none')">
+              Cancel
+            </button>
             <button
               type="button"
-              [class]="reviewDecision === 'Approved' ? 'btn-success' : 'btn-danger'"
-              [disabled]="working() || (reviewDecision === 'Rejected' && reviewRemarks.trim().length < 5)"
+              class="hd-btn"
+              [class.hd-btn-success]="reviewDecision === 'Approved'"
+              [class.hd-btn-danger]="reviewDecision === 'Rejected'"
+              [disabled]="
+                working() || (reviewDecision === 'Rejected' && reviewRemarks.trim().length < 5)
+              "
               (click)="submitReview()"
             >
               Confirm {{ reviewDecision }}
@@ -219,94 +386,75 @@
       }
     </header>
 
+    <!-- Two-Column Content Grid -->
     <div class="detail-grid">
       <div class="main-column">
-        <section class="card">
-          <h2>Issue Description</h2>
+        <app-ui-card title="Issue Description">
+          <svg
+            card-icon
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="card-header-icon"
+            aria-hidden="true"
+          >
+            <line x1="21" x2="3" y1="6" y2="6" />
+            <line x1="15" x2="3" y1="12" y2="12" />
+            <line x1="17" x2="3" y1="18" y2="18" />
+          </svg>
           <p class="description-body">{{ t.description }}</p>
-
-          <app-ticket-attachments
-            [ticketId]="t.id"
-            [initialAttachments]="t.attachments"
-            [canUpload]="t.canUploadAttachments"
-            [canDelete]="t.canDeleteAttachments"
-          />
-        </section>
+        </app-ui-card>
 
         @if (t.resolutionNotes) {
-          <section class="card resolution-card">
-            <h2>Resolution Notes</h2>
+          <app-ui-card title="Resolution Notes">
+            <svg
+              card-icon
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#059669"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+              <path d="m9 11 3 3L22 4" />
+            </svg>
             <p class="description-body">{{ t.resolutionNotes }}</p>
-          </section>
+          </app-ui-card>
         }
 
-        <section class="card approval-card">
-          <div class="card-head-inline">
-            <h2>Reporting Head Approval</h2>
-            <span class="approval-pill" [attr.data-review]="t.reviewStatus">{{ t.reviewStatus }}</span>
-          </div>
-          <dl class="approval-summary-grid">
-            <div>
-              <dt>Assigned Reporting Head</dt>
-              <dd>
-                @if (t.reportingHeadName) {
-                  {{ t.reportingHeadName }}
-                  @if (t.reportingHeadId) {
-                    <span class="meta-sub">(ID: {{ t.reportingHeadId }})</span>
-                  }
-                } @else {
-                  <span class="warn-text">Not assigned</span>
-                }
-              </dd>
-            </div>
-            <div>
-              <dt>Reviewed By</dt>
-              <dd>
-                @if (t.reviewedByName) {
-                  {{ t.reviewedByName }}
-                  @if (t.reviewedByUserId) {
-                    <span class="meta-sub">(ID: {{ t.reviewedByUserId }})</span>
-                  }
-                } @else {
-                  Pending decision
-                }
-              </dd>
-            </div>
-            <div>
-              <dt>Review Timestamp</dt>
-              <dd>{{ t.reviewedAtUtc ? (t.reviewedAtUtc | date: 'medium') : '—' }}</dd>
-            </div>
-            <div>
-              <dt>{{ t.reviewStatus === 'Rejected' ? 'Rejection Reason' : 'Approval Remarks' }}</dt>
-              <dd>{{ t.reviewRemarks || '—' }}</dd>
-            </div>
-          </dl>
+        <app-ticket-attachments
+          [ticketId]="t.id"
+          [initialAttachments]="t.attachments"
+          [canUpload]="t.canUploadAttachments"
+          [canDelete]="t.canDeleteAttachments"
+        />
 
-          @if ((t.approvalHistory?.length ?? 0) > 0) {
-            <div class="approval-history">
-              <h3>Approval History</h3>
-              <ul class="assign-log-list">
-                @for (entry of t.approvalHistory; track entry.id) {
-                  <li class="assign-log-item">
-                    <div class="assign-log-head">
-                      <span class="assign-event">
-                        {{ entry.actionType }}@if (entry.newValue) { · {{ entry.newValue }} }
-                      </span>
-                      <span class="assign-time">{{ entry.createdAtUtc | date: 'medium' }}</span>
-                    </div>
-                    <p class="assign-reason">
-                      <strong>{{ entry.actorName }}</strong>@if (entry.actorRole) { ({{ entry.actorRole }}) }
-                      @if (entry.remarks) { — {{ entry.remarks }} }
-                    </p>
-                  </li>
-                }
-              </ul>
-            </div>
-          }
-        </section>
+        <app-ui-card [title]="'Comments & Updates (' + t.comments.length + ')'">
+          <svg
+            card-icon
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="card-header-icon"
+            aria-hidden="true"
+          >
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          </svg>
 
-        <section class="card">
-          <h2>Comments &amp; Updates ({{ t.comments.length }})</h2>
           @if (t.comments.length === 0) {
             <p class="empty-note">No updates or comments posted yet.</p>
           } @else {
@@ -314,14 +462,19 @@
               @for (comment of t.comments; track comment.id) {
                 <li class="comment-item" [class.internal]="comment.isInternalNote">
                   <div class="comment-head">
-                    <div>
+                    <div class="comment-author-group">
+                      <span class="hd-avatar sm" aria-hidden="true">
+                        {{ getInitials(comment.authorName) }}
+                      </span>
                       <strong>{{ comment.authorName }}</strong>
-                      <span class="comment-role">{{ comment.authorRole }}</span>
+                      <span class="hd-role-tag">{{ comment.authorRole }}</span>
                       @if (comment.isInternalNote) {
-                        <span class="internal-tag">Internal Note</span>
+                        <app-status-badge label="Internal Note" tone="amber" size="sm" />
                       }
                     </div>
-                    <span class="comment-date">{{ comment.createdAtUtc | date: 'short' }}</span>
+                    <time class="comment-date hd-tabular">
+                      {{ comment.createdAtUtc | date: 'short' }}
+                    </time>
                   </div>
                   <p class="comment-text">{{ comment.commentText }}</p>
                 </li>
@@ -332,6 +485,7 @@
           @if (t.availableActions.canComment) {
             <div class="comment-form">
               <textarea
+                class="hd-textarea"
                 rows="3"
                 [(ngModel)]="commentText"
                 placeholder="Write a comment or status update..."
@@ -345,147 +499,246 @@
                 } @else {
                   <span></span>
                 }
-                <button type="button" class="btn-primary" [disabled]="working()" (click)="submitComment()">
+                <button
+                  type="button"
+                  class="hd-btn hd-btn-primary hd-btn-sm"
+                  [disabled]="working()"
+                  (click)="submitComment()"
+                >
                   Post Comment
                 </button>
               </div>
             </div>
           }
-        </section>
+        </app-ui-card>
 
         <app-ticket-timeline [ticketId]="t.id" [refreshTrigger]="timelineRefreshTick()" />
       </div>
 
+      <!-- Right Sticky Details Sidebar -->
       <aside class="side-column">
-        <section class="card">
-          <h2>Ticket Metadata</h2>
-          <dl class="meta-list">
-            <div>
-              <dt>Status</dt>
-              <dd>{{ formatStatusLabel(t.status) }}</dd>
-            </div>
-            <div>
-              <dt>Assignment / Resolution</dt>
-              <dd>
-                @if (t.reviewStatus === 'Rejected') {
-                  <span class="assign-pill" data-assign="rejected">
-                    Rejected &amp; closed{{ t.reviewedByName ? ' by ' + t.reviewedByName : '' }}
-                  </span>
-                } @else if (
-                  !t.assignedToName &&
-                  t.resolvedByName &&
-                  (t.status === 'Resolved' || t.status === 'Closed')
-                ) {
-                  <span class="assign-pill" data-assign="resolved">
-                    Resolved manually by {{ t.resolvedByName }}
-                  </span>
-                } @else {
-                  <span class="assign-pill" [attr.data-assign]="t.assignmentState">
-                    {{ t.assignmentState }}
-                  </span>
-                }
-              </dd>
-            </div>
-            <div>
-              <dt>Assigned To</dt>
-              <dd>
-                @if (t.assignedToName) {
-                  {{ t.assignedToName }}
-                  @if (t.assignedToDepartmentName) {
-                    <span class="meta-sub"> ({{ t.assignedToDepartmentName }})</span>
-                  }
-                  @if (t.isCrossDepartmentAssigned) {
-                    <span class="cross-dept-badge">Cross-Dept Fallback</span>
-                  }
-                  @if (t.assignedAtUtc) {
-                    <div class="meta-sub">Assigned {{ t.assignedAtUtc | date: 'short' }}</div>
-                  }
-                } @else if (t.isQueuedForAssignment) {
-                  Waiting in queue @if (t.queuePosition) { (Position #{{ t.queuePosition }}) }
-                  @if (t.queuedAtUtc) {
-                    <div class="meta-sub">Queued {{ t.queuedAtUtc | date: 'short' }}</div>
-                  }
-                } @else if (t.reviewStatus === 'Rejected') {
-                  Not assigned (rejected)
-                } @else if (
-                  t.resolvedByName &&
-                  (t.status === 'Resolved' || t.status === 'Closed')
-                ) {
-                  No assignee
-                } @else {
-                  Not assigned yet
-                }
-              </dd>
-            </div>
-            <div>
-              <dt>Department</dt>
-              <dd>{{ t.departmentName }}</dd>
-            </div>
-            <div>
-              <dt>Approval Status</dt>
-              <dd>{{ t.reviewStatus }}</dd>
-            </div>
-            @if (t.reviewedAtUtc) {
-              <div>
-                <dt>Reviewed On</dt>
-                <dd>{{ t.reviewedAtUtc | date: 'medium' }} @if (t.reviewedByName) { ({{ t.reviewedByName }}) }</dd>
-              </div>
-            }
-            <div>
-              <dt>Created</dt>
-              <dd>{{ t.createdAtUtc | date: 'medium' }}</dd>
-            </div>
-            @if (t.updatedAtUtc) {
-              <div>
-                <dt>Last Updated</dt>
-                <dd>{{ t.updatedAtUtc | date: 'medium' }}</dd>
-              </div>
-            }
-            @if (t.resolvedAtUtc) {
-              <div>
-                <dt>Resolved</dt>
-                <dd>{{ t.resolvedAtUtc | date: 'medium' }} @if (t.resolvedByName) { ({{ t.resolvedByName }}) }</dd>
-              </div>
-            }
-            @if (t.closedAtUtc) {
-              <div>
-                <dt>Closed</dt>
-                <dd>{{ t.closedAtUtc | date: 'medium' }} @if (t.closedByName) { ({{ t.closedByName }}) }</dd>
-              </div>
-            }
-            @if (t.reopenCount > 0) {
-              <div>
-                <dt>Reopened</dt>
-                <dd>{{ t.reopenCount }} time(s)</dd>
-              </div>
-            }
-            @if (t.reviewRemarks) {
-              <div>
-                <dt>Review Remarks</dt>
-                <dd>{{ t.reviewRemarks }}</dd>
-              </div>
-            }
-          </dl>
-        </section>
-
-        @if (t.assignmentLogs.length > 0) {
-          <section class="card">
-            <h2>Assignment Activity</h2>
-            <ul class="assign-log-list">
-              @for (log of t.assignmentLogs; track log.id) {
-                <li class="assign-log-item">
-                  <div class="assign-log-head">
-                    <span class="assign-event">{{ log.eventType }}</span>
-                    <span class="assign-time">{{ log.createdAtUtc | date: 'short' }}</span>
+        <app-ui-card title="Ticket Metadata" [noPadding]="true">
+          <div class="metadata-sections">
+            <app-collapsible-section title="Properties">
+              <dl class="hd-kv-list">
+                <div class="hd-kv-row">
+                  <dt>Status</dt>
+                  <dd>
+                    <app-status-badge
+                      [label]="formatStatusLabel(t.status)"
+                      [tone]="getStatusTone(t.status)"
+                      [showDot]="true"
+                      size="sm"
+                    />
+                  </dd>
+                </div>
+                <div class="hd-kv-row">
+                  <dt>Priority</dt>
+                  <dd>
+                    <app-status-badge
+                      [label]="t.priority"
+                      [tone]="getPriorityTone(t.priority)"
+                      size="sm"
+                    />
+                  </dd>
+                </div>
+                <div class="hd-kv-row">
+                  <dt>Category</dt>
+                  <dd>{{ t.category }}</dd>
+                </div>
+                <div class="hd-kv-row">
+                  <dt>Department</dt>
+                  <dd>{{ t.departmentName }}</dd>
+                </div>
+                @if (t.reopenCount > 0) {
+                  <div class="hd-kv-row">
+                    <dt>Reopened</dt>
+                    <dd class="hd-tabular">{{ t.reopenCount }} time(s)</dd>
                   </div>
-                  @if (log.reason) {
-                    <p class="assign-reason">{{ log.reason }}</p>
-                  }
-                </li>
-              }
-            </ul>
-          </section>
-        }
+                }
+              </dl>
+            </app-collapsible-section>
+
+            <app-collapsible-section title="People & Assignment">
+              <dl class="hd-kv-list">
+                <div class="hd-kv-row">
+                  <dt>Assignment</dt>
+                  <dd>
+                    @if (t.reviewStatus === 'Rejected') {
+                      <app-status-badge
+                        [label]="
+                          'Rejected & closed' + (t.reviewedByName ? ' by ' + t.reviewedByName : '')
+                        "
+                        tone="rose"
+                        size="sm"
+                      />
+                    } @else if (
+                      !t.assignedToName &&
+                      t.resolvedByName &&
+                      (t.status === 'Resolved' || t.status === 'Closed')
+                    ) {
+                      <app-status-badge
+                        [label]="'Resolved manually by ' + t.resolvedByName"
+                        tone="emerald"
+                        size="sm"
+                      />
+                    } @else {
+                      <app-status-badge
+                        [label]="t.assignmentState"
+                        [tone]="t.assignedToName ? 'violet' : 'slate'"
+                        size="sm"
+                      />
+                    }
+                  </dd>
+                </div>
+                <div class="hd-kv-row">
+                  <dt>Assigned To</dt>
+                  <dd>
+                    @if (t.assignedToName) {
+                      <span class="person-chip">
+                        <span class="hd-avatar sm violet" aria-hidden="true">
+                          {{ getInitials(t.assignedToName) }}
+                        </span>
+                        <span>{{ t.assignedToName }}</span>
+                      </span>
+                      @if (t.assignedToDepartmentName) {
+                        <div class="meta-sub">{{ t.assignedToDepartmentName }}</div>
+                      }
+                      @if (t.isCrossDepartmentAssigned) {
+                        <span class="cross-dept-badge">Cross-Dept Fallback</span>
+                      }
+                      @if (t.assignedAtUtc) {
+                        <div class="meta-sub hd-tabular">
+                          Assigned {{ t.assignedAtUtc | date: 'short' }}
+                        </div>
+                      }
+                    } @else if (t.isQueuedForAssignment) {
+                      <span>
+                        Waiting in queue
+                        @if (t.queuePosition) { (Position #{{ t.queuePosition }}) }
+                      </span>
+                      @if (t.queuedAtUtc) {
+                        <div class="meta-sub hd-tabular">
+                          Queued {{ t.queuedAtUtc | date: 'short' }}
+                        </div>
+                      }
+                    } @else if (t.reviewStatus === 'Rejected') {
+                      Not assigned (rejected)
+                    } @else if (
+                      t.resolvedByName &&
+                      (t.status === 'Resolved' || t.status === 'Closed')
+                    ) {
+                      No assignee
+                    } @else {
+                      Not assigned yet
+                    }
+                  </dd>
+                </div>
+                <div class="hd-kv-row">
+                  <dt>Requester</dt>
+                  <dd>
+                    <span class="person-chip">
+                      <span class="hd-avatar sm" aria-hidden="true">
+                        {{ getInitials(t.createdByName) }}
+                      </span>
+                      <span>{{ t.createdByName }}</span>
+                    </span>
+                  </dd>
+                </div>
+              </dl>
+            </app-collapsible-section>
+
+            <app-collapsible-section title="Approval Summary">
+              <dl class="hd-kv-list">
+                <div class="hd-kv-row">
+                  <dt>Approval Status</dt>
+                  <dd>
+                    <app-status-badge
+                      [label]="t.reviewStatus"
+                      [tone]="getReviewTone(t.reviewStatus)"
+                      size="sm"
+                    />
+                  </dd>
+                </div>
+                <div class="hd-kv-row">
+                  <dt>Reporting Head</dt>
+                  <dd>
+                    @if (t.reportingHeadName) {
+                      {{ t.reportingHeadName }}
+                      @if (t.reportingHeadId) {
+                        <span class="meta-sub">(ID: {{ t.reportingHeadId }})</span>
+                      }
+                    } @else {
+                      <span class="warn-text">Not assigned</span>
+                    }
+                  </dd>
+                </div>
+                <div class="hd-kv-row">
+                  <dt>Reviewed By</dt>
+                  <dd>
+                    @if (t.reviewedByName) {
+                      {{ t.reviewedByName }}
+                      @if (t.reviewedByUserId) {
+                        <span class="meta-sub">(ID: {{ t.reviewedByUserId }})</span>
+                      }
+                    } @else {
+                      Pending decision
+                    }
+                  </dd>
+                </div>
+                @if (t.reviewedAtUtc) {
+                  <div class="hd-kv-row">
+                    <dt>Reviewed On</dt>
+                    <dd class="hd-tabular">{{ t.reviewedAtUtc | date: 'medium' }}</dd>
+                  </div>
+                }
+                @if (t.reviewRemarks) {
+                  <div class="hd-kv-row">
+                    <dt>{{ t.reviewStatus === 'Rejected' ? 'Rejection Reason' : 'Remarks' }}</dt>
+                    <dd>{{ t.reviewRemarks }}</dd>
+                  </div>
+                }
+              </dl>
+            </app-collapsible-section>
+
+            <app-collapsible-section title="Timestamps">
+              <dl class="hd-kv-list">
+                <div class="hd-kv-row">
+                  <dt>Created</dt>
+                  <dd class="hd-tabular">{{ t.createdAtUtc | date: 'medium' }}</dd>
+                </div>
+                @if (t.updatedAtUtc) {
+                  <div class="hd-kv-row">
+                    <dt>Last Updated</dt>
+                    <dd class="hd-tabular">{{ t.updatedAtUtc | date: 'medium' }}</dd>
+                  </div>
+                }
+                @if (t.resolvedAtUtc) {
+                  <div class="hd-kv-row">
+                    <dt>Resolved</dt>
+                    <dd class="hd-tabular">
+                      {{ t.resolvedAtUtc | date: 'medium' }}
+                      @if (t.resolvedByName) {
+                        <div class="meta-sub">by {{ t.resolvedByName }}</div>
+                      }
+                    </dd>
+                  </div>
+                }
+                @if (t.closedAtUtc) {
+                  <div class="hd-kv-row">
+                    <dt>Closed</dt>
+                    <dd class="hd-tabular">
+                      {{ t.closedAtUtc | date: 'medium' }}
+                      @if (t.closedByName) {
+                        <div class="meta-sub">by {{ t.closedByName }}</div>
+                      }
+                    </dd>
+                  </div>
+                }
+              </dl>
+            </app-collapsible-section>
+          </div>
+        </app-ui-card>
       </aside>
     </div>
   }
