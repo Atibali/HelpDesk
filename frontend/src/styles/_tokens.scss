@@ -1,0 +1,78 @@
+// Design tokens for the HelpDesk UI (inspired by clean modern SaaS / Canvas aesthetic)
+
+:root {
+  // Surfaces & Backgrounds
+  --hd-bg-canvas: #f8fafc;
+  --hd-surface: #ffffff;
+  --hd-surface-muted: #f8fafc;
+  --hd-surface-subtle: #f1f5f9;
+  --hd-sidebar-bg: #0f172a;
+  --hd-sidebar-surface: rgba(30, 41, 59, 0.65);
+  --hd-sidebar-border: rgba(30, 41, 59, 0.9);
+
+  // Borders
+  --hd-border: #e2e8f0;
+  --hd-border-subtle: #f1f5f9;
+  --hd-border-strong: #cbd5e1;
+
+  // Text Hierarchy
+  --hd-text: #0f172a;
+  --hd-text-body: #334155;
+  --hd-text-secondary: #475569;
+  --hd-text-muted: #64748b;
+  --hd-text-faint: #94a3b8;
+
+  // Primary Accent (Indigo)
+  --hd-primary: #4f46e5;
+  --hd-primary-hover: #4338ca;
+  --hd-primary-soft: #eef2ff;
+  --hd-primary-border: #c7d2fe;
+  --hd-primary-text: #3730a3;
+
+  // Semantic Tones
+  --hd-emerald-bg: #ecfdf5;
+  --hd-emerald-border: #a7f3d0;
+  --hd-emerald-text: #065f46;
+  --hd-emerald-dot: #10b981;
+
+  --hd-amber-bg: #fffbeb;
+  --hd-amber-border: #fde68a;
+  --hd-amber-text: #92400e;
+  --hd-amber-dot: #f59e0b;
+
+  --hd-rose-bg: #fff1f2;
+  --hd-rose-border: #fecdd3;
+  --hd-rose-text: #9f1239;
+  --hd-rose-dot: #f43f5e;
+
+  --hd-sky-bg: #f0f9ff;
+  --hd-sky-border: #bae6fd;
+  --hd-sky-text: #0369a1;
+  --hd-sky-dot: #0ea5e9;
+
+  --hd-violet-bg: #f5f3ff;
+  --hd-violet-border: #ddd6fe;
+  --hd-violet-text: #6d28d9;
+  --hd-violet-dot: #8b5cf6;
+
+  --hd-slate-bg: #f1f5f9;
+  --hd-slate-border: #e2e8f0;
+  --hd-slate-text: #475569;
+  --hd-slate-dot: #64748b;
+
+  // Radii
+  --hd-radius-sm: 0.5rem;      // 8px
+  --hd-radius-md: 0.75rem;     // 12px
+  --hd-radius-lg: 1rem;        // 16px
+  --hd-radius-pill: 9999px;
+
+  // Shadows
+  --hd-shadow-2xs: 0 1px 1px 0 rgba(15, 23, 42, 0.03);
+  --hd-shadow-xs: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
+  --hd-shadow-sm: 0 1px 3px 0 rgba(15, 23, 42, 0.08), 0 1px 2px -1px rgba(15, 23, 42, 0.05);
+  --hd-shadow-md: 0 10px 25px -5px rgba(15, 23, 42, 0.1), 0 8px 10px -6px rgba(15, 23, 42, 0.06);
+
+  // Typography
+  --hd-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --hd-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+}
