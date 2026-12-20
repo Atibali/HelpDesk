@@ -13,11 +13,21 @@ import { TicketCategory } from '../../core/models/ticket.model';
 import { AuthService } from '../../core/services/auth.service';
 import { SupportService } from '../../core/services/support.service';
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
+import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
+import { UiCardComponent } from '../../shared/components/ui-card/ui-card.component';
+import { getPriorityTone } from '../../shared/utils/ticket-ui.utils';
 
 @Component({
   selector: 'app-support-capacity',
   standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe, PaginationComponent],
+  imports: [
+    FormsModule,
+    RouterLink,
+    DatePipe,
+    PaginationComponent,
+    UiCardComponent,
+    StatusBadgeComponent
+  ],
   templateUrl: './support-capacity.component.html',
   styleUrl: './support-capacity.component.scss'
 })
@@ -26,6 +36,7 @@ export class SupportCapacityComponent implements OnInit {
   private readonly authService = inject(AuthService);
 
   protected readonly isAdmin = computed(() => this.authService.userRole() === 'Admin');
+  protected readonly getPriorityTone = getPriorityTone;
   protected readonly loading = signal(true);
   protected readonly saving = signal(false);
   protected readonly errorMessage = signal<string | null>(null);

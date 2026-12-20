@@ -12,6 +12,8 @@ import {
 import { AuthService } from '../../../core/services/auth.service';
 import { UserManagementService } from '../../../core/services/user-management.service';
 import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
+import { BadgeTone, StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
+import { UiCardComponent } from '../../../shared/components/ui-card/ui-card.component';
 
 const SUPPORT_ROLE_ID = 2;
 const REPORTING_HEAD_ROLE_ID = 3;
@@ -19,7 +21,14 @@ const REPORTING_HEAD_ROLE_ID = 3;
 @Component({
   selector: 'app-user-management',
   standalone: true,
-  imports: [ReactiveFormsModule, FormsModule, DatePipe, PaginationComponent],
+  imports: [
+    ReactiveFormsModule,
+    FormsModule,
+    DatePipe,
+    PaginationComponent,
+    UiCardComponent,
+    StatusBadgeComponent
+  ],
   templateUrl: './user-management.component.html',
   styleUrl: './user-management.component.scss'
 })
@@ -29,6 +38,19 @@ export class UserManagementComponent implements OnInit {
   private readonly authService = inject(AuthService);
 
   protected readonly activeTab = signal<'users' | 'departments'>('users');
+
+  protected getRoleTone(roleName: string): BadgeTone {
+    switch (roleName) {
+      case 'Admin':
+        return 'indigo';
+      case 'SupportTeam':
+        return 'violet';
+      case 'ReportingHead':
+        return 'amber';
+      default:
+        return 'slate';
+    }
+  }
   protected readonly loading = signal(true);
   protected readonly saving = signal(false);
   protected readonly bannerError = signal<string | null>(null);

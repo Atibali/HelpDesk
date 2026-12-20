@@ -1,5 +1,5 @@
-<div class="support-page">
-  <header class="page-header">
+<div class="hd-page">
+  <header class="hd-page-header">
     <div>
       <h1>{{ isAdmin() ? 'Support Capacity & Eligibility' : 'My Availability & Workload' }}</h1>
       <p>
@@ -13,41 +13,46 @@
   </header>
 
   @if (successMessage(); as ok) {
-    <div class="alert alert-success">{{ ok }}</div>
+    <div class="hd-banner hd-banner-success" role="status">{{ ok }}</div>
   }
   @if (errorMessage(); as err) {
-    <div class="alert alert-error">{{ err }}</div>
+    <div class="hd-banner hd-banner-error" role="alert">{{ err }}</div>
   }
 
   @if (loading()) {
-    <div class="panel state-box">Loading support capacity status...</div>
+    <div class="hd-card hd-state-box">Loading support capacity status...</div>
   } @else if (isAdmin()) {
     @if (summary(); as s) {
-      <section class="stats-grid">
-        <article class="stat-card">
-          <span class="stat-label">Support Members</span>
-          <span class="stat-value">{{ s.totalMembers }}</span>
+      <section class="hd-stats-grid">
+        <article class="hd-stat-card">
+          <span class="hd-stat-label">Support Members</span>
+          <span class="hd-stat-value">{{ s.totalMembers }}</span>
         </article>
-        <article class="stat-card">
-          <span class="stat-label">Available</span>
-          <span class="stat-value">{{ s.availableCount }}</span>
+        <article class="hd-stat-card">
+          <span class="hd-stat-label">Available</span>
+          <span class="hd-stat-value">{{ s.availableCount }}</span>
         </article>
-        <article class="stat-card">
-          <span class="stat-label">Eligible Now</span>
-          <span class="stat-value ok">{{ s.eligibleNowCount }}</span>
+        <article class="hd-stat-card">
+          <span class="hd-stat-label">Eligible Now</span>
+          <span class="hd-stat-value ok">{{ s.eligibleNowCount }}</span>
         </article>
-        <article class="stat-card">
-          <span class="stat-label">At Capacity</span>
-          <span class="stat-value warn">{{ s.atCapacityCount }}</span>
+        <article class="hd-stat-card">
+          <span class="hd-stat-label">At Capacity</span>
+          <span class="hd-stat-value warn">{{ s.atCapacityCount }}</span>
         </article>
       </section>
 
-      <section class="panel settings-card">
-        <h2>Global Assignment Settings</h2>
+      <app-ui-card title="Global Assignment Settings">
         <div class="settings-row">
           <label class="field-inline">
             <span>Default Max Active Tickets</span>
-            <input type="number" min="1" max="50" [(ngModel)]="defaultCapacityInput" />
+            <input
+              class="hd-input cap-input"
+              type="number"
+              min="1"
+              max="50"
+              [(ngModel)]="defaultCapacityInput"
+            />
           </label>
 
           <label class="checkbox-inline">
@@ -55,19 +60,24 @@
             <span>Auto-assignment enabled</span>
           </label>
 
-          <button type="button" class="btn-primary" [disabled]="saving()" (click)="saveSettings()">
+          <button
+            type="button"
+            class="hd-btn hd-btn-primary"
+            [disabled]="saving()"
+            (click)="saveSettings()"
+          >
             Save Settings
           </button>
         </div>
-      </section>
+      </app-ui-card>
     }
 
-    <section class="panel">
+    <app-ui-card title="Support Team Members" [noPadding]="true">
       @if (members().length === 0) {
-        <div class="state-box">No support team members found.</div>
+        <div class="hd-state-box">No support team members found.</div>
       } @else {
-        <div class="table-wrap">
-          <table>
+        <div class="hd-table-wrap">
+          <table class="hd-table support-table">
             <thead>
               <tr>
                 <th>Support Member</th>
@@ -86,11 +96,11 @@
                 <tr>
                   <td>
                     <div class="primary-cell">{{ m.fullName }}</div>
-                    <div class="secondary-cell">{{ m.employeeCode }} • {{ m.email }}</div>
+                    <div class="secondary-cell">{{ m.employeeCode }} · {{ m.email }}</div>
                   </td>
                   <td>{{ m.departmentName ?? '—' }}</td>
-                  <td>
-                    <strong>{{ m.activeTicketCount }} / {{ m.maxActiveTickets }}</strong>
+                  <td class="nowrap-cell">
+                    <strong class="hd-tabular">{{ m.activeTicketCount }} / {{ m.maxActiveTickets }}</strong>
                     <div class="secondary-cell">{{ m.remainingCapacity }} slot(s) free</div>
                   </td>
                   <td>
@@ -99,21 +109,44 @@
                     } @else {
                       <div class="skill-pills">
                         @for (skill of memberSkills(m); track skill) {
-                          <span class="skill-pill">{{ skill }}</span>
+                          <app-status-badge [label]="skill" tone="indigo" size="sm" />
                         }
                       </div>
                     }
                   </td>
-                  <td>{{ (m.canHandleCrossDepartment ?? true) ? 'Allowed' : 'Own Dept Only' }}</td>
-                  <td>{{ m.isAvailable ? 'Yes' : 'No' }}</td>
-                  <td>{{ m.isEligibleForAutoAssign ? 'Enabled' : 'Disabled' }}</td>
-                  <td>
-                    <span class="elig-pill" [class.eligible]="m.isCurrentlyEligible">
-                      {{ m.eligibilityReason }}
-                    </span>
+                  <td class="nowrap-cell">
+                    <app-status-badge
+                      [label]="(m.canHandleCrossDepartment ?? true) ? 'Allowed' : 'Own Dept Only'"
+                      [tone]="(m.canHandleCrossDepartment ?? true) ? 'sky' : 'slate'"
+                      size="sm"
+                    />
                   </td>
-                  <td class="actions-col">
-                    <button type="button" class="action-link" (click)="openEditMember(m)">Configure</button>
+                  <td class="nowrap-cell">
+                    <app-status-badge
+                      [label]="m.isAvailable ? 'Yes' : 'No'"
+                      [tone]="m.isAvailable ? 'emerald' : 'slate'"
+                      size="sm"
+                    />
+                  </td>
+                  <td class="nowrap-cell">
+                    <app-status-badge
+                      [label]="m.isEligibleForAutoAssign ? 'Enabled' : 'Disabled'"
+                      [tone]="m.isEligibleForAutoAssign ? 'violet' : 'slate'"
+                      size="sm"
+                    />
+                  </td>
+                  <td>
+                    <app-status-badge
+                      [label]="m.eligibilityReason"
+                      [tone]="m.isCurrentlyEligible ? 'emerald' : 'amber'"
+                      [showDot]="true"
+                      size="sm"
+                    />
+                  </td>
+                  <td class="actions-col nowrap-cell">
+                    <button type="button" class="hd-link-btn" (click)="openEditMember(m)">
+                      Configure
+                    </button>
                   </td>
                 </tr>
               }
@@ -121,28 +154,38 @@
           </table>
         </div>
       }
-    </section>
+    </app-ui-card>
 
     @if (queueOverview(); as q) {
-      <section class="panel queue-card">
-        <div class="queue-header">
-          <div>
-            <h2>Priority Waiting Queue ({{ q.queuedCount }})</h2>
-            <p class="queue-sub">
-              Critical: {{ q.criticalQueuedCount }} • High: {{ q.highQueuedCount }} •
-              Medium: {{ q.mediumQueuedCount }} • Low: {{ q.lowQueuedCount }}
-            </p>
-          </div>
-          <button type="button" class="btn-secondary" [disabled]="loading()" (click)="loadData()">
-            Refresh Queue
-          </button>
-        </div>
+      <app-ui-card
+        [title]="'Priority Waiting Queue (' + q.queuedCount + ')'"
+        [subtitle]="
+          'Critical: ' +
+          q.criticalQueuedCount +
+          ' · High: ' +
+          q.highQueuedCount +
+          ' · Medium: ' +
+          q.mediumQueuedCount +
+          ' · Low: ' +
+          q.lowQueuedCount
+        "
+        [noPadding]="true"
+      >
+        <button
+          card-actions
+          type="button"
+          class="hd-btn hd-btn-secondary hd-btn-sm"
+          [disabled]="loading()"
+          (click)="loadData()"
+        >
+          Refresh Queue
+        </button>
 
         @if (q.queuedTickets.length === 0) {
-          <div class="state-box">No tickets are waiting for assignment.</div>
+          <div class="hd-state-box">No tickets are waiting for assignment.</div>
         } @else {
-          <div class="table-wrap">
-            <table>
+          <div class="hd-table-wrap">
+            <table class="hd-table queue-table">
               <thead>
                 <tr>
                   <th>Pos</th>
@@ -156,24 +199,33 @@
               <tbody>
                 @for (qt of q.queuedTickets; track qt.ticketId) {
                   <tr>
-                    <td><strong>#{{ qt.queuePosition }}</strong></td>
-                    <td>
+                    <td class="nowrap-cell"><strong class="hd-tabular">#{{ qt.queuePosition }}</strong></td>
+                    <td class="nowrap-cell">
                       <a class="ticket-link" [routerLink]="['/tickets', qt.ticketId]">
-                        {{ qt.ticketNumber }}
+                        <app-status-badge
+                          [label]="qt.ticketNumber"
+                          tone="indigo"
+                          [mono]="true"
+                          size="sm"
+                        />
                       </a>
                     </td>
-                    <td>
-                      <span class="priority-pill" [attr.data-priority]="qt.priority">{{ qt.priority }}</span>
+                    <td class="nowrap-cell">
+                      <app-status-badge
+                        [label]="qt.priority"
+                        [tone]="getPriorityTone(qt.priority)"
+                        size="sm"
+                      />
                     </td>
                     <td>
                       <div class="primary-cell">{{ qt.title }}</div>
                       <div class="secondary-cell">{{ qt.category }}</div>
                     </td>
                     <td>
-                      <div>{{ qt.createdByName }}</div>
+                      <div class="primary-cell">{{ qt.createdByName }}</div>
                       <div class="secondary-cell">{{ qt.departmentName }}</div>
                     </td>
-                    <td>{{ qt.queuedAtUtc | date: 'short' }}</td>
+                    <td class="nowrap-cell hd-tabular">{{ qt.queuedAtUtc | date: 'short' }}</td>
                   </tr>
                 }
               </tbody>
@@ -188,13 +240,12 @@
             (pageSizeChange)="onQueuedPageSizeChange($event)"
           />
         }
-      </section>
+      </app-ui-card>
 
       @if (q.recentAssignmentLogs.length > 0) {
-        <section class="panel settings-card">
-          <h2>Recent Assignment Activity</h2>
-          <div class="table-wrap">
-            <table>
+        <app-ui-card title="Recent Assignment Activity" [noPadding]="true">
+          <div class="hd-table-wrap">
+            <table class="hd-table">
               <thead>
                 <tr>
                   <th>Ticket</th>
@@ -207,15 +258,22 @@
               <tbody>
                 @for (log of q.recentAssignmentLogs; track log.id) {
                   <tr>
-                    <td>
+                    <td class="nowrap-cell">
                       <a class="ticket-link" [routerLink]="['/tickets', log.ticketId]">
-                        {{ log.ticketNumber }}
+                        <app-status-badge
+                          [label]="log.ticketNumber"
+                          tone="indigo"
+                          [mono]="true"
+                          size="sm"
+                        />
                       </a>
                     </td>
-                    <td><span class="event-pill">{{ log.eventType }}</span></td>
+                    <td class="nowrap-cell">
+                      <app-status-badge [label]="log.eventType" tone="violet" size="sm" />
+                    </td>
                     <td>{{ log.assignedToName ?? '—' }}</td>
                     <td>{{ log.reason ?? '—' }}</td>
-                    <td>{{ log.createdAtUtc | date: 'short' }}</td>
+                    <td class="nowrap-cell hd-tabular">{{ log.createdAtUtc | date: 'short' }}</td>
                   </tr>
                 }
               </tbody>
@@ -229,83 +287,89 @@
             (pageChange)="goToRecentLogsPage($event)"
             (pageSizeChange)="onRecentLogsPageSizeChange($event)"
           />
-        </section>
+        </app-ui-card>
       }
     }
   } @else if (myStatus(); as me) {
-    <section class="panel my-card">
-      <div class="my-header">
-        <div>
-          <h2>{{ me.fullName }}</h2>
-          <p>{{ me.email }} • {{ me.departmentName ?? 'IT Support' }}</p>
-        </div>
-        <span class="elig-pill" [class.eligible]="me.isCurrentlyEligible">{{ me.eligibilityReason }}</span>
-      </div>
+    <app-ui-card [title]="me.fullName" [subtitle]="me.email + ' · ' + (me.departmentName ?? 'IT Support')">
+      <app-status-badge
+        card-actions
+        [label]="me.eligibilityReason"
+        [tone]="me.isCurrentlyEligible ? 'emerald' : 'amber'"
+        [showDot]="true"
+      />
 
       <div class="my-metrics">
-        <div>
-          <span class="stat-label">Active Workload</span>
-          <div class="stat-value">{{ me.activeTicketCount }} / {{ me.maxActiveTickets }}</div>
+        <div class="metric-item">
+          <span class="hd-stat-label">Active Workload</span>
+          <div class="hd-stat-value">{{ me.activeTicketCount }} / {{ me.maxActiveTickets }}</div>
         </div>
-        <div>
-          <span class="stat-label">Remaining Capacity</span>
-          <div class="stat-value">{{ me.remainingCapacity }}</div>
+        <div class="metric-item">
+          <span class="hd-stat-label">Remaining Capacity</span>
+          <div class="hd-stat-value">{{ me.remainingCapacity }}</div>
         </div>
-        <div>
-          <span class="stat-label">Technical Skills</span>
-          <div class="stat-value-sm">
-            @if (memberSkills(me).length === 0) {
-              None configured
-            } @else {
-              {{ memberSkills(me).join(', ') }}
-            }
+        <div class="metric-item">
+          <span class="hd-stat-label">Technical Skills</span>
+          <div class="metric-text">
+            {{ memberSkills(me).length === 0 ? 'None configured' : memberSkills(me).join(', ') }}
           </div>
         </div>
-        <div>
-          <span class="stat-label">Department Scope</span>
-          <div class="stat-value-sm">
+        <div class="metric-item">
+          <span class="hd-stat-label">Department Scope</span>
+          <div class="metric-text">
             {{ (me.canHandleCrossDepartment ?? true) ? 'Own Dept + Cross-Dept Fallback' : 'Own Department Only' }}
           </div>
         </div>
-        <div>
-          <span class="stat-label">Auto-Assign Policy</span>
-          <div class="stat-value-sm">{{ me.isEligibleForAutoAssign ? 'Eligible' : 'Paused by Admin' }}</div>
+        <div class="metric-item">
+          <span class="hd-stat-label">Auto-Assign Policy</span>
+          <div class="metric-text">{{ me.isEligibleForAutoAssign ? 'Eligible' : 'Paused by Admin' }}</div>
         </div>
       </div>
 
       <div class="availability-bar">
         <div>
           <strong>Availability Status:</strong>
-          <span>{{ me.isAvailable ? 'Available for new ticket assignments' : 'Marked unavailable' }}</span>
+          <span>
+            {{ me.isAvailable ? ' Available for new ticket assignments' : ' Marked unavailable' }}
+          </span>
         </div>
         <button
           type="button"
-          [class]="me.isAvailable ? 'btn-secondary' : 'btn-primary'"
+          class="hd-btn"
+          [class.hd-btn-secondary]="me.isAvailable"
+          [class.hd-btn-primary]="!me.isAvailable"
           [disabled]="saving()"
           (click)="toggleMyAvailability()"
         >
           {{ me.isAvailable ? 'Set Unavailable' : 'Set Available' }}
         </button>
       </div>
-    </section>
+    </app-ui-card>
   }
 </div>
 
 @if (editingMember(); as member) {
-  <div class="modal-backdrop" (click)="closeEditMember()">
-    <div class="modal" (click)="$event.stopPropagation()">
-      <div class="modal-header">
+  <div class="hd-modal-backdrop" (click)="closeEditMember()">
+    <div class="hd-modal" (click)="$event.stopPropagation()">
+      <div class="hd-modal-header">
         <h2>Configure {{ member.fullName }}</h2>
-        <button type="button" class="close-btn" (click)="closeEditMember()">✕</button>
+        <button type="button" class="hd-modal-close" (click)="closeEditMember()">✕</button>
       </div>
 
       <div class="modal-body">
-        <div class="field">
+        <div class="hd-field">
           <label for="maxCap">Max Active Tickets</label>
-          <input id="maxCap" type="number" min="1" max="50" [(ngModel)]="editMaxTickets" />
+          <input
+            id="maxCap"
+            class="hd-input"
+            type="number"
+            min="1"
+            max="50"
+            [(ngModel)]="editMaxTickets"
+          />
         </div>
 
-        <div class="field">
+        <div class="hd-field">
           <label>Technical Skills (Categories)</label>
           <div class="skills-grid">
             @for (cat of categories; track cat) {
@@ -337,9 +401,16 @@
         </label>
       </div>
 
-      <div class="modal-footer">
-        <button type="button" class="btn-secondary" (click)="closeEditMember()">Cancel</button>
-        <button type="button" class="btn-primary" [disabled]="saving()" (click)="saveMemberConfig()">
+      <div class="hd-modal-footer">
+        <button type="button" class="hd-btn hd-btn-secondary" (click)="closeEditMember()">
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="hd-btn hd-btn-primary"
+          [disabled]="saving()"
+          (click)="saveMemberConfig()"
+        >
           Save Changes
         </button>
       </div>

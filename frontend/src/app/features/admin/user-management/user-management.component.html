@@ -1,23 +1,27 @@
-<div class="admin-page">
-  <header class="page-header">
+<div class="hd-page">
+  <header class="hd-page-header">
     <div>
       <h1>User &amp; Department Administration</h1>
       <p>Manage employee accounts, role permissions, support capacity, and departments.</p>
     </div>
 
-    <div class="header-actions">
+    <div class="hd-header-actions">
       @if (activeTab() === 'users') {
-        <button type="button" class="btn-primary" (click)="openCreateUser()">+ Add User</button>
+        <button type="button" class="hd-btn hd-btn-primary" (click)="openCreateUser()">
+          + Add User
+        </button>
       } @else {
-        <button type="button" class="btn-primary" (click)="openCreateDepartment()">+ Add Department</button>
+        <button type="button" class="hd-btn hd-btn-primary" (click)="openCreateDepartment()">
+          + Add Department
+        </button>
       }
     </div>
   </header>
 
-  <div class="tabs" role="tablist">
+  <div class="hd-tabs" role="tablist">
     <button
       type="button"
-      class="tab-btn"
+      class="hd-tab"
       [class.active]="activeTab() === 'users'"
       (click)="activeTab.set('users')"
     >
@@ -25,7 +29,7 @@
     </button>
     <button
       type="button"
-      class="tab-btn"
+      class="hd-tab"
       [class.active]="activeTab() === 'departments'"
       (click)="activeTab.set('departments')"
     >
@@ -34,54 +38,68 @@
   </div>
 
   @if (bannerSuccess(); as ok) {
-    <div class="alert alert-success">{{ ok }}</div>
+    <div class="hd-banner hd-banner-success" role="status">{{ ok }}</div>
   }
   @if (bannerError(); as err) {
-    <div class="alert alert-error">{{ err }}</div>
+    <div class="hd-banner hd-banner-error" role="alert">{{ err }}</div>
   }
 
   @if (activeTab() === 'users') {
-    <section class="panel">
-      <div class="filter-bar">
+    <app-ui-card [noPadding]="true">
+      <div class="hd-filter-bar">
         <input
           type="search"
-          class="filter-input"
+          class="hd-input filter-input"
           placeholder="Search name, email, or employee code..."
           [(ngModel)]="searchTerm"
           (keyup.enter)="page = 1; applyFilters()"
         />
 
-        <select [(ngModel)]="selectedRoleId" (change)="page = 1; applyFilters()">
+        <select
+          class="hd-select filter-select"
+          [(ngModel)]="selectedRoleId"
+          (change)="page = 1; applyFilters()"
+        >
           <option [ngValue]="null">All Roles</option>
           @for (role of roles(); track role.id) {
             <option [ngValue]="role.id">{{ role.name }}</option>
           }
         </select>
 
-        <select [(ngModel)]="selectedDepartmentId" (change)="page = 1; applyFilters()">
+        <select
+          class="hd-select filter-select"
+          [(ngModel)]="selectedDepartmentId"
+          (change)="page = 1; applyFilters()"
+        >
           <option [ngValue]="null">All Departments</option>
           @for (dept of departments(); track dept.id) {
             <option [ngValue]="dept.id">{{ dept.name }}</option>
           }
         </select>
 
-        <select [(ngModel)]="selectedStatus" (change)="page = 1; applyFilters()">
+        <select
+          class="hd-select filter-select"
+          [(ngModel)]="selectedStatus"
+          (change)="page = 1; applyFilters()"
+        >
           <option [ngValue]="null">All Statuses</option>
           <option [ngValue]="true">Active</option>
           <option [ngValue]="false">Inactive</option>
         </select>
 
-        <button type="button" class="btn-secondary" (click)="page = 1; applyFilters()">Search</button>
-        <button type="button" class="btn-ghost" (click)="clearFilters()">Reset</button>
+        <button type="button" class="hd-btn hd-btn-secondary" (click)="page = 1; applyFilters()">
+          Search
+        </button>
+        <button type="button" class="hd-btn hd-btn-ghost" (click)="clearFilters()">Reset</button>
       </div>
 
       @if (loading()) {
-        <div class="empty-state">Loading users...</div>
+        <div class="hd-state-box">Loading users...</div>
       } @else if (users().length === 0) {
-        <div class="empty-state">No users matched your current filters.</div>
+        <div class="hd-state-box">No users matched your current filters.</div>
       } @else {
-        <div class="table-wrap">
-          <table>
+        <div class="hd-table-wrap">
+          <table class="hd-table users-table">
             <thead>
               <tr>
                 <th>Employee</th>
@@ -102,30 +120,43 @@
                   </td>
                   <td>{{ user.email }}</td>
                   <td>
-                    <span class="role-badge" [attr.data-role]="user.roleName">{{ user.roleName }}</span>
+                    <app-status-badge
+                      [label]="user.roleName"
+                      [tone]="getRoleTone(user.roleName)"
+                      size="sm"
+                    />
                     @if (user.supportMaxActiveTickets) {
                       <div class="secondary-cell">Cap: {{ user.supportMaxActiveTickets }}</div>
                     }
                     @if ((user.supportSkillCategories?.length ?? 0) > 0) {
-                      <div class="secondary-cell">Skills: {{ user.supportSkillCategories?.join(', ') }}</div>
+                      <div class="secondary-cell">
+                        Skills: {{ user.supportSkillCategories?.join(', ') }}
+                      </div>
                     }
                   </td>
                   <td>{{ user.departmentName ?? '—' }}</td>
-                  <td>
-                    <span class="status-pill" [class.inactive]="!user.isActive">
-                      {{ user.isActive ? 'Active' : 'Inactive' }}
-                    </span>
+                  <td class="nowrap-cell">
+                    <app-status-badge
+                      [label]="user.isActive ? 'Active' : 'Inactive'"
+                      [tone]="user.isActive ? 'emerald' : 'slate'"
+                      [showDot]="true"
+                      size="sm"
+                    />
                   </td>
-                  <td>
+                  <td class="nowrap-cell hd-tabular">
                     {{ user.lastLoginAtUtc ? (user.lastLoginAtUtc | date: 'short') : 'Never' }}
                   </td>
-                  <td class="actions-col">
+                  <td class="actions-col nowrap-cell">
                     <div class="row-actions">
-                      <button type="button" class="action-link" (click)="openEditUser(user)">Edit</button>
-                      <button type="button" class="action-link" (click)="openResetPassword(user)">Password</button>
+                      <button type="button" class="hd-link-btn" (click)="openEditUser(user)">
+                        Edit
+                      </button>
+                      <button type="button" class="hd-link-btn" (click)="openResetPassword(user)">
+                        Password
+                      </button>
                       <button
                         type="button"
-                        class="action-link"
+                        class="hd-link-btn"
                         [class.danger]="user.isActive"
                         [disabled]="user.id === currentUserId() && user.isActive"
                         (click)="toggleUserStatus(user)"
@@ -154,14 +185,14 @@
           />
         }
       }
-    </section>
+    </app-ui-card>
   } @else {
-    <section class="panel">
+    <app-ui-card [noPadding]="true">
       @if (departments().length === 0) {
-        <div class="empty-state">No departments configured.</div>
+        <div class="hd-state-box">No departments configured.</div>
       } @else {
-        <div class="table-wrap">
-          <table>
+        <div class="hd-table-wrap">
+          <table class="hd-table dept-table">
             <thead>
               <tr>
                 <th>Code</th>
@@ -175,7 +206,9 @@
             <tbody>
               @for (dept of departments(); track dept.id) {
                 <tr>
-                  <td><span class="code-pill">{{ dept.code }}</span></td>
+                  <td class="nowrap-cell">
+                    <app-status-badge [label]="dept.code" tone="indigo" [mono]="true" size="sm" />
+                  </td>
                   <td>
                     <div class="primary-cell">{{ dept.name }}</div>
                     @if (dept.description) {
@@ -183,14 +216,19 @@
                     }
                   </td>
                   <td>{{ dept.reportingHeadName ?? 'Unassigned' }}</td>
-                  <td>{{ dept.memberCount }}</td>
-                  <td>
-                    <span class="status-pill" [class.inactive]="!dept.isActive">
-                      {{ dept.isActive ? 'Active' : 'Inactive' }}
-                    </span>
+                  <td class="hd-tabular">{{ dept.memberCount }}</td>
+                  <td class="nowrap-cell">
+                    <app-status-badge
+                      [label]="dept.isActive ? 'Active' : 'Inactive'"
+                      [tone]="dept.isActive ? 'emerald' : 'slate'"
+                      [showDot]="true"
+                      size="sm"
+                    />
                   </td>
-                  <td class="actions-col">
-                    <button type="button" class="action-link" (click)="openEditDepartment(dept)">Edit</button>
+                  <td class="actions-col nowrap-cell">
+                    <button type="button" class="hd-link-btn" (click)="openEditDepartment(dept)">
+                      Edit
+                    </button>
                   </td>
                 </tr>
               }
@@ -198,60 +236,84 @@
           </table>
         </div>
       }
-    </section>
+    </app-ui-card>
   }
 </div>
 
 @if (userModalOpen()) {
-  <div class="modal-backdrop" (click)="closeUserModal()">
-    <div class="modal" (click)="$event.stopPropagation()">
-      <div class="modal-header">
+  <div class="hd-modal-backdrop" (click)="closeUserModal()">
+    <div class="hd-modal" (click)="$event.stopPropagation()">
+      <div class="hd-modal-header">
         <h2>{{ editingUser() ? 'Edit User' : 'Add New User' }}</h2>
-        <button type="button" class="close-btn" (click)="closeUserModal()">✕</button>
+        <button type="button" class="hd-modal-close" (click)="closeUserModal()">✕</button>
       </div>
 
       @if (modalError(); as err) {
-        <div class="alert alert-error">{{ err }}</div>
+        <div class="hd-banner hd-banner-error">{{ err }}</div>
       }
 
       <form [formGroup]="userForm" (ngSubmit)="saveUser()" class="modal-form">
         <div class="form-grid">
-          <div class="field">
+          <div class="hd-field">
             <label for="empCode">Employee Code</label>
-            <input id="empCode" type="text" formControlName="employeeCode" placeholder="EMP-0010" />
+            <input
+              id="empCode"
+              class="hd-input"
+              type="text"
+              formControlName="employeeCode"
+              placeholder="EMP-0010"
+            />
           </div>
 
-          <div class="field">
+          <div class="hd-field">
             <label for="fullName">Full Name</label>
-            <input id="fullName" type="text" formControlName="fullName" placeholder="Full Name" />
+            <input
+              id="fullName"
+              class="hd-input"
+              type="text"
+              formControlName="fullName"
+              placeholder="Full Name"
+            />
           </div>
         </div>
 
-        <div class="field">
+        <div class="hd-field">
           <label for="userEmail">Work Email</label>
-          <input id="userEmail" type="email" formControlName="email" placeholder="user@company.com" />
+          <input
+            id="userEmail"
+            class="hd-input"
+            type="email"
+            formControlName="email"
+            placeholder="user@company.com"
+          />
         </div>
 
         @if (!editingUser()) {
-          <div class="field">
+          <div class="hd-field">
             <label for="userPassword">Initial Password</label>
-            <input id="userPassword" type="password" formControlName="password" placeholder="Minimum 6 characters" />
+            <input
+              id="userPassword"
+              class="hd-input"
+              type="password"
+              formControlName="password"
+              placeholder="Minimum 6 characters"
+            />
           </div>
         }
 
         <div class="form-grid">
-          <div class="field">
+          <div class="hd-field">
             <label for="userRole">Role</label>
-            <select id="userRole" formControlName="roleId">
+            <select id="userRole" class="hd-select" formControlName="roleId">
               @for (role of roles(); track role.id) {
                 <option [value]="role.id">{{ role.name }}</option>
               }
             </select>
           </div>
 
-          <div class="field">
+          <div class="hd-field">
             <label for="userDept">Department</label>
-            <select id="userDept" formControlName="departmentId">
+            <select id="userDept" class="hd-select" formControlName="departmentId">
               <option [ngValue]="null">None (Admin only)</option>
               @for (dept of departments(); track dept.id) {
                 <option [ngValue]="dept.id">{{ dept.name }}</option>
@@ -261,12 +323,19 @@
         </div>
 
         @if (isSupportRoleSelected) {
-          <div class="field">
+          <div class="hd-field">
             <label for="maxActive">Active Ticket Capacity</label>
-            <input id="maxActive" type="number" min="1" max="50" formControlName="maxActiveTickets" />
+            <input
+              id="maxActive"
+              class="hd-input"
+              type="number"
+              min="1"
+              max="50"
+              formControlName="maxActiveTickets"
+            />
           </div>
 
-          <div class="field">
+          <div class="hd-field">
             <label>Technical Skills (Categories)</label>
             <div class="skills-grid">
               @for (cat of categories; track cat) {
@@ -297,9 +366,11 @@
           <span>Account is active and permitted to sign in</span>
         </label>
 
-        <div class="modal-footer">
-          <button type="button" class="btn-secondary" (click)="closeUserModal()">Cancel</button>
-          <button type="submit" class="btn-primary" [disabled]="saving()">
+        <div class="hd-modal-footer">
+          <button type="button" class="hd-btn hd-btn-secondary" (click)="closeUserModal()">
+            Cancel
+          </button>
+          <button type="submit" class="hd-btn hd-btn-primary" [disabled]="saving()">
             {{ saving() ? 'Saving...' : (editingUser() ? 'Save Changes' : 'Create User') }}
           </button>
         </div>
@@ -309,27 +380,37 @@
 }
 
 @if (resetModalUser(); as user) {
-  <div class="modal-backdrop" (click)="closeResetPassword()">
-    <div class="modal modal-sm" (click)="$event.stopPropagation()">
-      <div class="modal-header">
+  <div class="hd-modal-backdrop" (click)="closeResetPassword()">
+    <div class="hd-modal sm" (click)="$event.stopPropagation()">
+      <div class="hd-modal-header">
         <h2>Reset Password</h2>
-        <button type="button" class="close-btn" (click)="closeResetPassword()">✕</button>
+        <button type="button" class="hd-modal-close" (click)="closeResetPassword()">✕</button>
       </div>
-      <p class="modal-subtitle">Set a new password for <strong>{{ user.fullName }}</strong> ({{ user.email }}).</p>
+      <p class="modal-subtitle">
+        Set a new password for <strong>{{ user.fullName }}</strong> ({{ user.email }}).
+      </p>
 
       @if (resetError(); as err) {
-        <div class="alert alert-error">{{ err }}</div>
+        <div class="hd-banner hd-banner-error">{{ err }}</div>
       }
 
       <form [formGroup]="resetPasswordForm" (ngSubmit)="submitResetPassword()" class="modal-form">
-        <div class="field">
+        <div class="hd-field">
           <label for="newPwd">New Password</label>
-          <input id="newPwd" type="password" formControlName="newPassword" placeholder="Minimum 6 characters" />
+          <input
+            id="newPwd"
+            class="hd-input"
+            type="password"
+            formControlName="newPassword"
+            placeholder="Minimum 6 characters"
+          />
         </div>
 
-        <div class="modal-footer">
-          <button type="button" class="btn-secondary" (click)="closeResetPassword()">Cancel</button>
-          <button type="submit" class="btn-primary" [disabled]="saving()">
+        <div class="hd-modal-footer">
+          <button type="button" class="hd-btn hd-btn-secondary" (click)="closeResetPassword()">
+            Cancel
+          </button>
+          <button type="submit" class="hd-btn hd-btn-primary" [disabled]="saving()">
             {{ saving() ? 'Updating...' : 'Update Password' }}
           </button>
         </div>
@@ -339,38 +420,56 @@
 }
 
 @if (deptModalOpen()) {
-  <div class="modal-backdrop" (click)="closeDepartmentModal()">
-    <div class="modal" (click)="$event.stopPropagation()">
-      <div class="modal-header">
+  <div class="hd-modal-backdrop" (click)="closeDepartmentModal()">
+    <div class="hd-modal" (click)="$event.stopPropagation()">
+      <div class="hd-modal-header">
         <h2>{{ editingDepartment() ? 'Edit Department' : 'Add Department' }}</h2>
-        <button type="button" class="close-btn" (click)="closeDepartmentModal()">✕</button>
+        <button type="button" class="hd-modal-close" (click)="closeDepartmentModal()">✕</button>
       </div>
 
       @if (deptModalError(); as err) {
-        <div class="alert alert-error">{{ err }}</div>
+        <div class="hd-banner hd-banner-error">{{ err }}</div>
       }
 
       <form [formGroup]="departmentForm" (ngSubmit)="saveDepartment()" class="modal-form">
         <div class="form-grid">
-          <div class="field">
+          <div class="hd-field">
             <label for="deptCode">Code</label>
-            <input id="deptCode" type="text" formControlName="code" placeholder="IT" />
+            <input
+              id="deptCode"
+              class="hd-input"
+              type="text"
+              formControlName="code"
+              placeholder="IT"
+            />
           </div>
 
-          <div class="field">
+          <div class="hd-field">
             <label for="deptName">Department Name</label>
-            <input id="deptName" type="text" formControlName="name" placeholder="Information Technology" />
+            <input
+              id="deptName"
+              class="hd-input"
+              type="text"
+              formControlName="name"
+              placeholder="Information Technology"
+            />
           </div>
         </div>
 
-        <div class="field">
+        <div class="hd-field">
           <label for="deptDesc">Description</label>
-          <input id="deptDesc" type="text" formControlName="description" placeholder="Optional team description" />
+          <input
+            id="deptDesc"
+            class="hd-input"
+            type="text"
+            formControlName="description"
+            placeholder="Optional team description"
+          />
         </div>
 
-        <div class="field">
+        <div class="hd-field">
           <label for="deptHead">Reporting Head</label>
-          <select id="deptHead" formControlName="reportingHeadId">
+          <select id="deptHead" class="hd-select" formControlName="reportingHeadId">
             <option [ngValue]="null">Unassigned</option>
             @for (head of reportingHeadUsers(); track head.id) {
               <option [ngValue]="head.id">{{ head.fullName }} ({{ head.email }})</option>
@@ -383,9 +482,11 @@
           <span>Department is active</span>
         </label>
 
-        <div class="modal-footer">
-          <button type="button" class="btn-secondary" (click)="closeDepartmentModal()">Cancel</button>
-          <button type="submit" class="btn-primary" [disabled]="saving()">
+        <div class="hd-modal-footer">
+          <button type="button" class="hd-btn hd-btn-secondary" (click)="closeDepartmentModal()">
+            Cancel
+          </button>
+          <button type="submit" class="hd-btn hd-btn-primary" [disabled]="saving()">
             {{ saving() ? 'Saving...' : (editingDepartment() ? 'Save Changes' : 'Create Department') }}
           </button>
         </div>
