@@ -1,26 +1,36 @@
 <div class="shell" [class.sidebar-open]="sidebarOpen()">
   <aside class="sidebar">
-    <div class="brand">
-      <div class="brand-badge" aria-hidden="true">HD</div>
-      <div>
-        <div class="brand-title">{{ appName }}</div>
-        <div class="brand-subtitle">Service Portal</div>
-      </div>
-    </div>
-
-    <nav class="nav-list" aria-label="Main Navigation">
-      @for (item of visibleNavItems(); track item.route) {
-        <a
-          class="nav-link"
-          [routerLink]="item.route"
-          routerLinkActive="active"
-          [routerLinkActiveOptions]="{ exact: true }"
+    <div class="sidebar-top">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">HD</div>
+        <div class="brand-text">
+          <div class="brand-title">{{ appName }}</div>
+          <div class="brand-subtitle">Service Portal</div>
+        </div>
+        <button
+          type="button"
+          class="sidebar-close-btn"
           (click)="closeSidebar()"
+          aria-label="Close navigation"
         >
-          <span>{{ item.label }}</span>
-        </a>
-      }
-    </nav>
+          ×
+        </button>
+      </div>
+
+      <nav class="nav-list" aria-label="Main Navigation">
+        @for (item of visibleNavItems(); track item.route) {
+          <a
+            class="nav-link"
+            [routerLink]="item.route"
+            routerLinkActive="active"
+            [routerLinkActiveOptions]="{ exact: true }"
+            (click)="closeSidebar()"
+          >
+            <span>{{ item.label }}</span>
+          </a>
+        }
+      </nav>
+    </div>
 
     <div class="sidebar-footer">
       @if (currentUser(); as user) {
@@ -57,7 +67,7 @@
       </div>
 
       <div class="topbar-right">
-        <div class="notif-wrap">
+        <div class="notif-wrap" #notifWrap>
           <button
             type="button"
             class="notif-btn"

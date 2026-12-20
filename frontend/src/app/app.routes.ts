@@ -66,7 +66,7 @@ export const routes: Routes = [
         component: ReportingHeadDashboardComponent,
         canActivate: [roleGuard],
         data: {
-          roles: ['ReportingHead', 'Admin']
+          roles: ['ReportingHead']
         }
       },
       {

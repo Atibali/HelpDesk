@@ -1,5 +1,15 @@
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  HostListener,
+  OnInit,
+  computed,
+  inject,
+  signal,
+  viewChild
+} from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { environment } from '../../../../environments/environment';
 import { NotificationItem } from '../../../core/models/notification.model';
@@ -35,6 +45,7 @@ export class MainLayoutComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly appName = environment.appName;
+  protected readonly notifWrap = viewChild<ElementRef<HTMLElement>>('notifWrap');
   protected readonly sidebarOpen = signal(false);
   protected readonly notificationsOpen = signal(false);
   protected readonly serviceOnline = signal<boolean | null>(null);
@@ -65,7 +76,6 @@ export class MainLayoutComponent implements OnInit {
     { label: 'Tickets', route: '/tickets', roles: ['Employee', 'SupportTeam', 'ReportingHead'] },
     { label: 'New Ticket', route: '/tickets/new', roles: ['Employee'] },
     { label: 'All Tickets', route: '/tickets', roles: ['Admin'] },
-    { label: 'Reviews', route: '/reporting-head', roles: ['Admin'] },
     { label: 'Availability', route: '/support-capacity', roles: ['SupportTeam'] },
     { label: 'Team Directory', route: '/team', roles: ['ReportingHead'] },
     { label: 'Support Load & Queue', route: '/support-capacity', roles: ['Admin'] },
@@ -107,6 +117,25 @@ export class MainLayoutComponent implements OnInit {
 
   protected closeNotifications(): void {
     this.notificationsOpen.set(false);
+  }
+
+  @HostListener('document:click', ['$event'])
+  protected onDocumentClick(event: MouseEvent): void {
+    if (!this.notificationsOpen()) {
+      return;
+    }
+    const target = event.target as Node | null;
+    const container = this.notifWrap()?.nativeElement;
+    if (container && target && !container.contains(target)) {
+      this.notificationsOpen.set(false);
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  protected onEscapeKey(): void {
+    if (this.notificationsOpen()) {
+      this.notificationsOpen.set(false);
+    }
   }
 
   protected openNotificationItem(item: NotificationItem): void {
