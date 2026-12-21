@@ -52,6 +52,7 @@ describe('OverviewComponent', () => {
       });
     }
 
+    httpMock.expectOne(`${environment.apiBaseUrl}/auth/csrf`).flush({ token: 'csrf-test-token' });
     httpMock.expectOne(`${environment.apiBaseUrl}/auth/me`).flush({
       success: true,
       message: 'Profile retrieved.',

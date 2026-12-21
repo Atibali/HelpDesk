@@ -30,7 +30,7 @@ describe('LoginComponent', () => {
 
   it('submits trimmed email and navigates to safe returnUrl on success', () => {
     const authService = {
-      login: vi.fn().mockReturnValue(of({ success: true, message: 'ok', data: {} }))
+      login: vi.fn().mockReturnValue(of({ success: true, message: 'ok', data: { user: { role: 'Employee' } } }))
     };
 
     TestBed.configureTestingModule({
@@ -74,6 +74,37 @@ describe('LoginComponent', () => {
       password: 'Secret123!'
     });
     expect(navigateSpy).toHaveBeenCalledWith('/tickets');
+  });
+
+  it('routes an Admin without a returnUrl to the admin dashboard', () => {
+    const authService = {
+      login: vi.fn().mockReturnValue(of({
+        success: true,
+        message: 'ok',
+        data: { user: { role: 'Admin' } }
+      }))
+    };
+    TestBed.configureTestingModule({
+      imports: [LoginComponent],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: authService },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => null } } } }
+      ]
+    });
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(LoginComponent);
+    fixture.detectChanges();
+    const email = fixture.nativeElement.querySelector('input[type="email"]') as HTMLInputElement;
+    const password = fixture.nativeElement.querySelector('input[type="password"]') as HTMLInputElement;
+    email.value = 'admin@helpdesk.local';
+    email.dispatchEvent(new Event('input'));
+    password.value = 'Password123!';
+    password.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    expect(navigateSpy).toHaveBeenCalledWith('/admin-dashboard');
   });
 
   it('displays API error message when login fails with HttpErrorResponse', () => {

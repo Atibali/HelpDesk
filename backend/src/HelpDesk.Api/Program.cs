@@ -1,17 +1,15 @@
-using System.Security.Claims;
-using System.Text;
 using System.Text.Json.Serialization;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading.RateLimiting;
 using HelpDesk.Api.Authorization;
 using HelpDesk.Api.Json;
 using HelpDesk.Api.Middleware;
-using HelpDesk.Application.Common.Options;
 using HelpDesk.Domain.Enums;
 using HelpDesk.Infrastructure;
 using HelpDesk.Infrastructure.Persistence;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -20,35 +18,54 @@ builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 
 builder.Services.AddInfrastructure(builder.Configuration);
 
-var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
-    ?? throw new InvalidOperationException("Jwt configuration section is missing.");
-
-if (string.IsNullOrWhiteSpace(jwtOptions.SecretKey) || jwtOptions.SecretKey.Length < 32)
+var configuredKeyRingPath = builder.Configuration["DataProtection:KeyRingPath"];
+if (string.IsNullOrWhiteSpace(configuredKeyRingPath) && !builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+    throw new InvalidOperationException("DataProtection:KeyRingPath must point to a durable shared key-ring mount outside Development and Testing.");
+var keyRingPath = string.IsNullOrWhiteSpace(configuredKeyRingPath)
+    ? Path.Combine(builder.Environment.ContentRootPath, "Storage", "DataProtection-Keys")
+    : configuredKeyRingPath;
+Directory.CreateDirectory(keyRingPath);
+var dataProtection = builder.Services.AddDataProtection()
+    .SetApplicationName(builder.Configuration["DataProtection:ApplicationName"] ?? "HelpDesk");
+dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keyRingPath));
+var certificatePath = builder.Configuration["DataProtection:CertificatePath"];
+if (!string.IsNullOrWhiteSpace(certificatePath))
 {
-    throw new InvalidOperationException("Jwt:SecretKey must be configured and at least 32 characters long.");
+    var certificate = X509CertificateLoader.LoadPkcs12FromFile(certificatePath, builder.Configuration["DataProtection:CertificatePassword"], X509KeyStorageFlags.EphemeralKeySet);
+    dataProtection.ProtectKeysWithCertificate(certificate);
 }
+else if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+{
+    throw new InvalidOperationException("DataProtection:CertificatePath is required outside Development and Testing to encrypt the shared Data Protection key ring at rest.");
+}
+
+var cookieSecurePolicy = builder.Environment.IsDevelopment()
+    ? CookieSecurePolicy.SameAsRequest
+    : CookieSecurePolicy.Always;
+var cookieNamePrefix = builder.Environment.IsDevelopment() ? "HelpDesk" : "__Host-HelpDesk";
 
 builder.Services.AddAuthentication(options =>
 {
-    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
-    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultAuthenticateScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = CookieAuthenticationDefaults.AuthenticationScheme;
 })
-.AddJwtBearer(options =>
+.AddCookie(options =>
 {
-    options.TokenValidationParameters = new TokenValidationParameters
-    {
-        ValidateIssuer = true,
-        ValidIssuer = jwtOptions.Issuer,
-        ValidateAudience = true,
-        ValidAudience = jwtOptions.Audience,
-        ValidateIssuerSigningKey = true,
-        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.SecretKey)),
-        ValidateLifetime = true,
-        ClockSkew = TimeSpan.FromSeconds(30),
-        RoleClaimType = ClaimTypes.Role,
-        NameClaimType = ClaimTypes.NameIdentifier
-    };
+    options.Cookie.Name = $"{cookieNamePrefix}.Session";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = cookieSecurePolicy;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.Path = "/";
+    options.Cookie.IsEssential = true;
+    options.ExpireTimeSpan = TimeSpan.FromMinutes(builder.Configuration.GetValue<int?>("Auth:IdleTimeoutMinutes") ?? 30);
+    options.SlidingExpiration = true;
+    options.Events.OnRedirectToLogin = context => { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return Task.CompletedTask; };
+    options.Events.OnRedirectToAccessDenied = context => { context.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
 });
+builder.Services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme)
+    .Configure<Microsoft.AspNetCore.Authentication.Cookies.ITicketStore>((options, store) => options.SessionStore = store);
+
+builder.Services.AddAntiforgery(options => { options.HeaderName = "X-CSRF-TOKEN"; options.Cookie.Name = $"{cookieNamePrefix}.Antiforgery"; options.Cookie.HttpOnly = true; options.Cookie.SecurePolicy = cookieSecurePolicy; options.Cookie.SameSite = SameSiteMode.Strict; options.Cookie.Path = "/"; });
 
 builder.Services.AddAuthorization(options =>
 {
@@ -81,6 +98,7 @@ builder.Services.AddCors(options =>
     {
         policy.WithOrigins(allowedOrigins)
             .AllowAnyHeader()
+            .AllowCredentials()
             .AllowAnyMethod();
     });
 });
@@ -120,20 +138,6 @@ builder.Services.AddSwaggerGen(options =>
         Description = "ASP.NET Core Web API for the IT Help Desk Ticketing System."
     });
 
-    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
-    {
-        Name = "Authorization",
-        Type = SecuritySchemeType.Http,
-        Scheme = "bearer",
-        BearerFormat = "JWT",
-        In = ParameterLocation.Header,
-        Description = "Enter your JWT bearer token."
-    });
-
-    options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
-    {
-        [new OpenApiSecuritySchemeReference("Bearer", document)] = []
-    });
 });
 
 var app = builder.Build();
@@ -141,7 +145,7 @@ var app = builder.Build();
 app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
-if (app.Environment.IsDevelopment())
+if (app.Environment.IsDevelopment() && !builder.Configuration.GetValue<bool>("Testing:SkipDevelopmentSeed"))
 {
     await DatabaseSeeder.SeedDevelopmentUsersAsync(app.Services);
     app.UseSwagger();
@@ -160,6 +164,7 @@ app.UseHttpsRedirection();
 app.UseCors("FrontendPolicy");
 app.UseRateLimiter();
 app.UseAuthentication();
+app.UseMiddleware<AntiforgeryMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
 

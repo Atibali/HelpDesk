@@ -3,7 +3,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { environment } from '../../../../environments/environment';
-import { AuthService } from '../../../core/services/auth.service';
+import { AuthService, CsrfInitializationError } from '../../../core/services/auth.service';
 
 @Component({
   selector: 'app-login',
@@ -50,11 +50,15 @@ export class LoginComponent {
           return;
         }
 
-        const returnUrl = this.resolveSafeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'));
+        const returnUrl = this.resolveSafeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'), response.data?.user?.role);
         void this.router.navigateByUrl(returnUrl);
       },
       error: (err: unknown) => {
         this.submitting.set(false);
+        if (err instanceof CsrfInitializationError) {
+          this.errorMessage.set(err.message);
+          return;
+        }
         if (err instanceof HttpErrorResponse) {
           const apiMessage = (err.error as { message?: string } | null)?.message;
           this.errorMessage.set(apiMessage || 'Invalid email or password.');
@@ -65,10 +69,15 @@ export class LoginComponent {
     });
   }
 
-  private resolveSafeReturnUrl(rawUrl: string | null): string {
-    if (!rawUrl || !rawUrl.startsWith('/') || rawUrl.startsWith('//')) {
-      return '/dashboard';
+  private resolveSafeReturnUrl(rawUrl: string | null, role?: string): string {
+    if (rawUrl && rawUrl.startsWith('/') && !rawUrl.startsWith('//') && rawUrl !== '/' && rawUrl !== '/login') {
+      return rawUrl;
     }
-    return rawUrl;
+    switch (role) {
+      case 'Admin': return '/admin-dashboard';
+      case 'SupportTeam': return '/support-dashboard';
+      case 'ReportingHead': return '/reporting-head';
+      default: return '/dashboard';
+    }
   }
 }

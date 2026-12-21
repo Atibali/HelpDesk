@@ -3,6 +3,9 @@ using HelpDesk.Application.Common.Interfaces;
 using HelpDesk.Application.Common.Models;
 using HelpDesk.Application.Features.Auth;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -10,10 +13,17 @@ namespace HelpDesk.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public sealed class AuthController(IAuthService authService) : ControllerBase
+public sealed class AuthController(IAuthService authService, IAntiforgery antiforgery) : ControllerBase
 {
+    [HttpGet("csrf")]
+    [AllowAnonymous]
+    public IActionResult GetCsrfToken()
+    {
+        var tokens = antiforgery.GetAndStoreTokens(HttpContext);
+        return Ok(new { token = tokens.RequestToken });
+    }
     /// <summary>
-    /// Authenticates a user by email and password and issues a JWT bearer token.
+    /// Authenticates credentials, creates a server-side session, and issues an HttpOnly session cookie.
     /// </summary>
     [HttpPost("login")]
     [AllowAnonymous]
@@ -31,11 +41,24 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
             return Unauthorized(new ApiResponse<object>(false, result.Message));
         }
 
+        var profile = result.Data.User;
+        var claims = new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, profile.Id.ToString()),
+            new Claim(ClaimTypes.Name, profile.FullName),
+            new Claim(ClaimTypes.Email, profile.Email),
+            new Claim(ClaimTypes.Role, profile.Role),
+            new Claim("DepartmentId", profile.DepartmentId?.ToString() ?? string.Empty)
+        };
+        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
+            new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme)),
+            new AuthenticationProperties { IsPersistent = false, AllowRefresh = true });
+
         return Ok(new ApiResponse<LoginResponse>(true, result.Message, result.Data));
     }
 
     /// <summary>
-    /// Returns the currently authenticated user's profile from the JWT bearer token.
+    /// Returns the profile associated with the current server-side session.
     /// </summary>
     [HttpGet("me")]
     [Authorize]
@@ -46,7 +69,7 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
         var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (!int.TryParse(userIdClaim, out var userId))
         {
-            return Unauthorized(new ApiResponse<object>(false, "Invalid authentication token."));
+            return Unauthorized(new ApiResponse<object>(false, "Invalid authentication session."));
         }
 
         var result = await authService.GetCurrentUserAsync(userId, cancellationToken);
@@ -59,13 +82,14 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
     }
 
     /// <summary>
-    /// Acknowledges user logout for stateless JWT sessions.
+    /// Revokes the server-side session and expires the session cookie.
     /// </summary>
     [HttpPost("logout")]
     [Authorize]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
-    public IActionResult Logout()
+    public async Task<IActionResult> Logout()
     {
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return Ok(new ApiResponse<object>(true, "Logged out successfully."));
     }
 }

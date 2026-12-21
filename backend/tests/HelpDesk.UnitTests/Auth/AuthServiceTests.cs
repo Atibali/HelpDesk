@@ -1,11 +1,9 @@
-using HelpDesk.Application.Common.Options;
 using HelpDesk.Application.Features.Auth;
 using HelpDesk.Domain.Entities;
 using HelpDesk.Domain.Enums;
 using HelpDesk.Infrastructure.Persistence;
 using HelpDesk.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace HelpDesk.UnitTests.Auth;
 
@@ -23,15 +21,7 @@ public sealed class AuthServiceTests
     private static AuthService CreateAuthService(HelpDeskDbContext db)
     {
         var hasher = new PasswordHasherService();
-        var jwt = new JwtTokenService(Options.Create(new JwtOptions
-        {
-            Issuer = "HelpDesk.Api",
-            Audience = "HelpDesk.Client",
-            SecretKey = "UNIT_TEST_JWT_SECRET_KEY_MINIMUM_32_CHARS",
-            AccessTokenExpirationMinutes = 60
-        }));
-
-        return new AuthService(db, hasher, jwt);
+        return new AuthService(db, hasher);
     }
 
     private static async Task<User> SeedUserAsync(HelpDeskDbContext db, bool isActive = true)
@@ -60,7 +50,7 @@ public sealed class AuthServiceTests
     }
 
     [Fact]
-    public async Task LoginAsync_WithValidCredentials_ReturnsTokenAndUpdatesLastLogin()
+    public async Task LoginAsync_WithValidCredentials_ReturnsProfileAndUpdatesLastLogin()
     {
         await using var db = CreateContext();
         var user = await SeedUserAsync(db);
@@ -74,7 +64,6 @@ public sealed class AuthServiceTests
 
         Assert.True(result.Succeeded);
         Assert.NotNull(result.Data);
-        Assert.False(string.IsNullOrWhiteSpace(result.Data.AccessToken));
         Assert.Equal("Employee", result.Data.User.Role);
         Assert.Equal("Engineering", result.Data.User.DepartmentName);
         Assert.NotNull(user.LastLoginAtUtc);

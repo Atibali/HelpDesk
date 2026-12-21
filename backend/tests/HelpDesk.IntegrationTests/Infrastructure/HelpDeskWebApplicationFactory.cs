@@ -1,4 +1,3 @@
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using HelpDesk.Application.Common.Models;
 using HelpDesk.Application.Features.Auth;
@@ -21,16 +20,40 @@ namespace HelpDesk.IntegrationTests.Infrastructure;
 /// </summary>
 public sealed class HelpDeskWebApplicationFactory : WebApplicationFactory<Program>
 {
-    private readonly string _databaseName = $"HelpDeskIntegration_{Guid.NewGuid():N}";
+    private readonly string _databaseName;
+    private readonly string? _sqlConnection;
+    private readonly string? _dataProtectionCertificatePath;
+    private readonly string? _dataProtectionCertificatePassword;
+    private readonly string? _dataProtectionKeyRingPath;
+    private readonly string _environmentName;
+    private static readonly string SharedDataProtectionPath = Path.Combine(Path.GetTempPath(), "HelpDeskIntegration-DataProtection");
+    internal static readonly string SharedSqlDataProtectionPath = Path.Combine(Path.GetTempPath(), "HelpDeskIntegration-Sql-DataProtection");
+
+    public HelpDeskWebApplicationFactory() : this($"HelpDeskIntegration_{Guid.NewGuid():N}") { }
+    internal HelpDeskWebApplicationFactory(string databaseName, string? sqlConnection = null, string? dataProtectionCertificatePath = null, string? dataProtectionCertificatePassword = null, string environmentName = "Testing", string? dataProtectionKeyRingPath = null)
+    {
+        _databaseName = databaseName;
+        _sqlConnection = sqlConnection;
+        _dataProtectionCertificatePath = dataProtectionCertificatePath;
+        _dataProtectionCertificatePassword = dataProtectionCertificatePassword;
+        _environmentName = environmentName;
+        _dataProtectionKeyRingPath = dataProtectionKeyRingPath;
+    }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.ConfigureLogging(logging => logging.ClearProviders());
-        builder.UseEnvironment("Testing");
-        builder.UseSetting("Jwt:Issuer", "HelpDesk.IntegrationTests");
-        builder.UseSetting("Jwt:Audience", "HelpDesk.IntegrationTests");
-        builder.UseSetting("Jwt:SecretKey", "IntegrationTestsOnly_SecretKey_32CharactersMinimum");
-        builder.UseSetting("Jwt:AccessTokenExpirationMinutes", "60");
+        builder.UseEnvironment(_environmentName);
+        if (_environmentName == "Development") builder.UseSetting("Testing:SkipDevelopmentSeed", "true");
+        builder.UseSetting("DataProtection:KeyRingPath", _dataProtectionKeyRingPath ?? (_sqlConnection is null ? SharedDataProtectionPath : SharedSqlDataProtectionPath));
+        if (_sqlConnection is not null) builder.UseSetting("ConnectionStrings:DefaultConnection", _sqlConnection);
+        if (_dataProtectionCertificatePath is not null)
+        {
+            builder.UseSetting("DataProtection:CertificatePath", _dataProtectionCertificatePath);
+            builder.UseSetting("DataProtection:CertificatePassword", _dataProtectionCertificatePassword);
+        }
+        builder.UseSetting("Auth:IdleTimeoutMinutes", "30");
+        builder.UseSetting("Auth:AbsoluteLifetimeHours", "8");
         builder.UseSetting("RateLimiting:LoginPermitLimit", "100");
         builder.UseSetting("RateLimiting:LoginWindowSeconds", "60");
 
@@ -41,7 +64,10 @@ public sealed class HelpDeskWebApplicationFactory : WebApplicationFactory<Progra
             services.RemoveAll<HelpDeskDbContext>();
 
             services.AddDbContext<HelpDeskDbContext>(options =>
-                options.UseInMemoryDatabase(_databaseName));
+            {
+                if (_sqlConnection is null) options.UseInMemoryDatabase(_databaseName);
+                else options.UseSqlServer(_sqlConnection, sql => sql.MigrationsAssembly(typeof(HelpDeskDbContext).Assembly.FullName));
+            });
 
             services.RemoveAll<ITicketNumberGenerator>();
             services.AddSingleton<ITicketNumberGenerator, InMemoryTicketNumberGenerator>();
@@ -54,38 +80,39 @@ public sealed class HelpDeskWebApplicationFactory : WebApplicationFactory<Progra
 
         using var scope = host.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<HelpDeskDbContext>();
-        db.Database.EnsureCreated();
+        if (_sqlConnection is null) db.Database.EnsureCreated();
+        else db.Database.Migrate();
         DatabaseSeeder.SeedDevelopmentUsersAsync(host.Services).GetAwaiter().GetResult();
 
         return host;
     }
 
-    public async Task<string> LoginAsync(string email, string password)
+    public async Task<HttpResponseMessage> LoginAsync(HttpClient client, string email, string password)
     {
-        using var client = CreateClient();
-        var response = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest { Email = email, Password = password });
-        if (!response.IsSuccessStatusCode)
-        {
-            var responseBody = await response.Content.ReadAsStringAsync();
-            throw new HttpRequestException($"Login failed with {(int)response.StatusCode} ({response.StatusCode}): {responseBody}");
-        }
-
-        var payload = await response.Content.ReadFromJsonAsync<ApiResponse<LoginResponse>>();
-        if (payload?.Data?.AccessToken is null)
-        {
-            throw new InvalidOperationException($"Login succeeded for '{email}' but no access token was returned.");
-        }
-
-        return payload.Data.AccessToken;
+        var token = await GetCsrfTokenAsync(client);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login") { Content = JsonContent.Create(new LoginRequest { Email = email, Password = password }) };
+        request.Headers.Add("X-CSRF-TOKEN", token);
+        return await client.SendAsync(request);
     }
 
     public async Task<HttpClient> CreateAuthenticatedClientAsync(string email, string password)
     {
-        var token = await LoginAsync(email, password);
-        var client = CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var client = CreateSecureClient();
+        using var response = await LoginAsync(client, email, password);
+        if (!response.IsSuccessStatusCode) throw new HttpRequestException($"Login failed: {(int)response.StatusCode}");
+        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", await GetCsrfTokenAsync(client));
         return client;
     }
+
+    public HttpClient CreateSecureClient() => CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+
+    public static async Task<string> GetCsrfTokenAsync(HttpClient client)
+    {
+        var result = await client.GetFromJsonAsync<CsrfResponse>("/api/auth/csrf");
+        return result?.Token ?? throw new InvalidOperationException("CSRF endpoint returned no request token.");
+    }
+
+    private sealed record CsrfResponse(string Token);
 
     private sealed class InMemoryTicketNumberGenerator : ITicketNumberGenerator
     {

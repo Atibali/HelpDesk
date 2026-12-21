@@ -22,6 +22,42 @@ namespace HelpDesk.Infrastructure.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("HelpDesk.Domain.Entities.AuthenticationSession", b =>
+                {
+                    b.Property<string>("SessionKeyHash")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime>("AbsoluteExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("IdleExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("ProtectedTicket")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .IsRequired()
+                        .IsRowVersion()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("SessionKeyHash");
+
+                    b.HasIndex("AbsoluteExpiresAtUtc");
+
+                    b.HasIndex("IdleExpiresAtUtc");
+
+                    b.ToTable("AuthenticationSessions");
+                });
+
             modelBuilder.HasSequence<int>("TicketNumberSeq", "dbo")
                 .StartsAt(1001L);
 

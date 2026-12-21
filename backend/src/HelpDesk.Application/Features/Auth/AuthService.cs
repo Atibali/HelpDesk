@@ -5,12 +5,11 @@ using Microsoft.EntityFrameworkCore;
 namespace HelpDesk.Application.Features.Auth;
 
 /// <summary>
-/// Implements credential verification, JWT token issuance, and active user profile retrieval.
+/// Implements credential verification and active user profile retrieval for cookie-backed sessions.
 /// </summary>
 public sealed class AuthService(
     IHelpDeskDbContext dbContext,
-    IPasswordHasherService passwordHasher,
-    IJwtTokenService jwtTokenService) : IAuthService
+    IPasswordHasherService passwordHasher) : IAuthService
 {
     public async Task<AuthResult<LoginResponse>> LoginAsync(
         LoginRequest request,
@@ -43,11 +42,10 @@ public sealed class AuthService(
         user.UpdatedAtUtc = nowUtc;
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        var (token, expiresAtUtc) = jwtTokenService.GenerateAccessToken(user);
         var profile = MapToProfile(user);
 
         return AuthResult<LoginResponse>.Success(
-            new LoginResponse(token, expiresAtUtc, profile),
+            new LoginResponse(profile),
             "Login successful.");
     }
 

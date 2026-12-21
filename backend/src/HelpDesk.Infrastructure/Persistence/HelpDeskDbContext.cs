@@ -24,6 +24,7 @@ public sealed class HelpDeskDbContext(DbContextOptions<HelpDeskDbContext> option
     public DbSet<TicketAuditLog> TicketAuditLogs => Set<TicketAuditLog>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
+    public DbSet<AuthenticationSession> AuthenticationSessions => Set<AuthenticationSession>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

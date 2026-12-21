@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using HelpDesk.Application.Common.Models;
 using HelpDesk.Application.Features.Auth;
@@ -17,27 +16,52 @@ public sealed class AuthAndSecurityIntegrationTests : IClassFixture<HelpDeskWebA
     }
 
     [Fact]
-    public async Task Login_WithValidCredentials_ReturnsJwtAndUserProfile()
+    public async Task DevelopmentHttpLocalhost_UsesStrictHttpOnlyNonSecureCookiesAndCsrf()
     {
-        using var client = _factory.CreateClient();
+        using var developmentFactory = new HelpDeskWebApplicationFactory($"HelpDeskDevelopmentCookie_{Guid.NewGuid():N}", environmentName: "Development");
+        using var client = developmentFactory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { BaseAddress = new Uri("http://localhost:4200") });
 
-        var response = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest { Email = "employee1@helpdesk.local", Password = "Password123!" });
+        using var csrfResponse = await client.GetAsync("/api/auth/csrf");
+        Assert.Equal(HttpStatusCode.OK, csrfResponse.StatusCode);
+        var csrfCookie = csrfResponse.Headers.GetValues("Set-Cookie").Single(value => value.StartsWith("HelpDesk.Antiforgery=", StringComparison.Ordinal));
+        Assert.Contains("httponly", csrfCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", csrfCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("secure", csrfCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("domain=", csrfCookie, StringComparison.OrdinalIgnoreCase);
+        var login = await developmentFactory.LoginAsync(client, "employee1@helpdesk.local", "Password123!");
+        Assert.True(login.StatusCode == HttpStatusCode.OK, await login.Content.ReadAsStringAsync());
+        var sessionCookie = login.Headers.GetValues("Set-Cookie").Single(value => value.StartsWith("HelpDesk.Session=", StringComparison.Ordinal));
+        Assert.Contains("httponly", sessionCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", sessionCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("secure", sessionCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("domain=", sessionCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/auth/me")).StatusCode);
+        using var missingCsrf = new HttpRequestMessage(HttpMethod.Post, "/api/auth/logout") { Content = JsonContent.Create(new { }) };
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(missingCsrf)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_WithValidCredentials_ReturnsUserAndOpaqueSecureCookie()
+    {
+        using var client = _factory.CreateSecureClient();
+        var response = await _factory.LoginAsync(client, "employee1@helpdesk.local", "Password123!");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<ApiResponse<LoginResponse>>();
         Assert.NotNull(body);
         Assert.True(body.Success);
         Assert.NotNull(body.Data);
-        Assert.False(string.IsNullOrWhiteSpace(body.Data.AccessToken));
         Assert.Equal("employee1@helpdesk.local", body.Data.User.Email);
+        var cookie = response.Headers.GetValues("Set-Cookie").Single(value => value.StartsWith("__Host-HelpDesk.Session="));
+        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
     public async Task Login_WithInvalidPassword_ReturnsUnauthorized()
     {
-        using var client = _factory.CreateClient();
-
-        var response = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest { Email = "employee1@helpdesk.local", Password = "WrongPassword!" });
+        using var client = _factory.CreateSecureClient();
+        var response = await _factory.LoginAsync(client, "employee1@helpdesk.local", "WrongPassword!");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -52,7 +76,7 @@ public sealed class AuthAndSecurityIntegrationTests : IClassFixture<HelpDeskWebA
     [InlineData("/api/support/dashboard")]
     public async Task ProtectedEndpoints_WithoutToken_ReturnUnauthorized(string path)
     {
-        using var client = _factory.CreateClient();
+        using var client = _factory.CreateSecureClient();
 
         var response = await client.GetAsync(path);
 
@@ -60,10 +84,10 @@ public sealed class AuthAndSecurityIntegrationTests : IClassFixture<HelpDeskWebA
     }
 
     [Fact]
-    public async Task ProtectedEndpoint_WithMalformedBearerToken_ReturnsUnauthorized()
+    public async Task ProtectedEndpoint_WithMalformedSessionCookie_ReturnsUnauthorized()
     {
-        using var client = _factory.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "not.a.valid.jwt");
+        using var client = _factory.CreateSecureClient();
+        client.DefaultRequestHeaders.Add("Cookie", "__Host-HelpDesk.Session=malformed-session");
 
         var response = await client.GetAsync("/api/auth/me");
 
@@ -123,12 +147,14 @@ public sealed class AuthAndSecurityIntegrationTests : IClassFixture<HelpDeskWebA
             builder.UseSetting("RateLimiting:LoginPermitLimit", "2");
             builder.UseSetting("RateLimiting:LoginWindowSeconds", "60");
         });
-        using var client = limitedFactory.CreateClient();
+        using var client = limitedFactory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
 
         var payload = new LoginRequest { Email = "employee1@helpdesk.local", Password = "WrongPassword!" };
-        var first = await client.PostAsJsonAsync("/api/auth/login", payload);
-        var second = await client.PostAsJsonAsync("/api/auth/login", payload);
-        var third = await client.PostAsJsonAsync("/api/auth/login", payload);
+        var csrf = await HelpDeskWebApplicationFactory.GetCsrfTokenAsync(client);
+        async Task<HttpResponseMessage> Attempt() { using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login") { Content = JsonContent.Create(payload) }; request.Headers.Add("X-CSRF-TOKEN", csrf); return await client.SendAsync(request); }
+        var first = await Attempt();
+        var second = await Attempt();
+        var third = await Attempt();
 
         Assert.Equal(HttpStatusCode.Unauthorized, first.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, second.StatusCode);

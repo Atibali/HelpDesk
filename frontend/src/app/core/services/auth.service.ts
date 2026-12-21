@@ -1,13 +1,18 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable, catchError, finalize, of, tap } from 'rxjs';
+import { Observable, catchError, finalize, map, of, switchMap, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../models/api-response.model';
 import { AuthSession, AuthUser, LoginRequest, LoginResponse } from '../models/auth.model';
 import { ResponseCacheService } from './response-cache.service';
 
-const AUTH_STORAGE_KEY = 'helpdesk_auth_session';
+export class CsrfInitializationError extends Error {
+  constructor(readonly originalError: unknown) {
+    super('Could not initialize the secure request token. Check that the API is reachable, then retry.');
+    this.name = 'CsrfInitializationError';
+  }
+}
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -15,81 +20,53 @@ export class AuthService {
   private readonly router = inject(Router);
   private readonly responseCache = inject(ResponseCacheService);
   private readonly authBaseUrl = `${environment.apiBaseUrl}/auth`;
-
-  private readonly sessionSignal = signal<AuthSession | null>(this.readStoredSession());
+  private readonly sessionSignal = signal<AuthSession | null>(null);
+  private csrfToken: string | null = null;
+  private csrfRequest?: Observable<void>;
+  private bootstrapRequest?: Observable<ApiResponse<AuthUser>>;
 
   readonly currentUser = computed<AuthUser | null>(() => this.sessionSignal()?.user ?? null);
-  readonly isAuthenticated = computed<boolean>(() => {
-    const session = this.sessionSignal();
-    return session !== null && !this.isExpired(session.expiresAtUtc);
-  });
+  readonly isAuthenticated = computed<boolean>(() => this.sessionSignal() !== null);
   readonly userRole = computed<string | null>(() => this.sessionSignal()?.user.role ?? null);
 
-  getAccessToken(): string | null {
-    const session = this.sessionSignal();
-    if (!session || this.isExpired(session.expiresAtUtc)) {
-      if (session) {
-        this.clearSession();
-      }
-      return null;
-    }
-
-    return session.accessToken;
-  }
-
   login(request: LoginRequest): Observable<ApiResponse<LoginResponse>> {
-    return this.http.post<ApiResponse<LoginResponse>>(`${this.authBaseUrl}/login`, request).pipe(
+    return this.ensureCsrfToken().pipe(
+      switchMap(() => this.http.post<ApiResponse<LoginResponse>>(`${this.authBaseUrl}/login`, request, { withCredentials: true })),
       tap((response) => {
         if (response.success && response.data) {
-          this.saveSession({
-            accessToken: response.data.accessToken,
-            expiresAtUtc: response.data.expiresAtUtc,
-            user: response.data.user
-          });
+          this.saveSession({ user: response.data.user });
+          // ASP.NET antiforgery request tokens are bound to the current identity.
+          // The pre-login anonymous token must not be reused after sign-in.
+          this.csrfToken = null;
         }
       })
     );
   }
 
   fetchCurrentUser(): Observable<ApiResponse<AuthUser>> {
-    return this.http.get<ApiResponse<AuthUser>>(`${this.authBaseUrl}/me`).pipe(
-      tap((response) => {
-        const existing = this.sessionSignal();
-        if (response.success && response.data && existing) {
-          this.saveSession({
-            ...existing,
-            user: response.data
-          });
-        }
-      })
+    if (this.bootstrapRequest) return this.bootstrapRequest;
+    this.bootstrapRequest = this.ensureCsrfToken().pipe(
+      switchMap(() => this.http.get<ApiResponse<AuthUser>>(`${this.authBaseUrl}/me`, { withCredentials: true })),
+      tap((response) => { if (response.success && response.data) this.saveSession({ user: response.data }); }),
+      catchError((error) => { this.clearSession(); throw error; }),
+      finalize(() => { this.bootstrapRequest = undefined; })
     );
+    return this.bootstrapRequest;
   }
 
   logout(notifyServer = true): void {
-    const token = this.getAccessToken();
-
-    if (!notifyServer || !token) {
-      this.clearSession();
-      void this.router.navigate(['/login']);
-      return;
-    }
-
-    this.http
-      .post<ApiResponse<unknown>>(`${this.authBaseUrl}/logout`, {})
-      .pipe(
-        catchError(() => of(null)),
-        finalize(() => {
-          this.clearSession();
-          void this.router.navigate(['/login']);
-        })
-      )
-      .subscribe();
+    const request: Observable<unknown> = notifyServer
+      ? this.ensureCsrfToken().pipe(switchMap(() => this.http.post<ApiResponse<unknown>>(`${this.authBaseUrl}/logout`, {}, { withCredentials: true })))
+      : of(null);
+    request.pipe(catchError(() => of(null as ApiResponse<unknown> | null)), finalize(() => { this.clearSession(); void this.router.navigate(['/login']); })).subscribe();
   }
 
   clearSession(): void {
     this.responseCache.clear();
     this.sessionSignal.set(null);
-    localStorage.removeItem(AUTH_STORAGE_KEY);
+    // Antiforgery tokens are bound to the current identity. Never carry an
+    // authenticated token into the next anonymous login attempt.
+    this.csrfToken = null;
   }
 
   hasAnyRole(allowedRoles: readonly string[]): boolean {
@@ -97,42 +74,26 @@ export class AuthService {
     return role !== null && allowedRoles.includes(role);
   }
 
+  ensureCsrfToken(): Observable<void> {
+    if (this.csrfToken) return of(void 0);
+    if (!this.csrfRequest) {
+      this.csrfRequest = this.http.get<{ token: string }>(`${this.authBaseUrl}/csrf`, { withCredentials: true }).pipe(
+        tap((result) => {
+          if (!result?.token) throw new CsrfInitializationError(null);
+          this.csrfToken = result.token;
+        }), map(() => void 0),
+        catchError((error: unknown) => throwError(() => error instanceof CsrfInitializationError ? error : new CsrfInitializationError(error))),
+        finalize(() => { this.csrfRequest = undefined; })
+      );
+    }
+    return this.csrfRequest;
+  }
+
+  getCsrfToken(): string | null { return this.csrfToken; }
+
   private saveSession(session: AuthSession): void {
     const previousUser = this.sessionSignal()?.user;
-    if (
-      previousUser &&
-      (previousUser.id !== session.user.id ||
-        previousUser.role !== session.user.role ||
-        previousUser.departmentId !== session.user.departmentId)
-    ) {
-      this.responseCache.clear();
-    }
+    if (previousUser && (previousUser.id !== session.user.id || previousUser.role !== session.user.role || previousUser.departmentId !== session.user.departmentId)) this.responseCache.clear();
     this.sessionSignal.set(session);
-    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
-  }
-
-  private readStoredSession(): AuthSession | null {
-    try {
-      const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-      if (!raw) {
-        return null;
-      }
-
-      const parsed = JSON.parse(raw) as AuthSession;
-      if (!parsed?.accessToken || !parsed?.expiresAtUtc || !parsed?.user || this.isExpired(parsed.expiresAtUtc)) {
-        localStorage.removeItem(AUTH_STORAGE_KEY);
-        return null;
-      }
-
-      return parsed;
-    } catch {
-      localStorage.removeItem(AUTH_STORAGE_KEY);
-      return null;
-    }
-  }
-
-  private isExpired(expiresAtUtc: string): boolean {
-    const expiryMs = Date.parse(expiresAtUtc);
-    return Number.isNaN(expiryMs) || expiryMs <= Date.now();
   }
 }

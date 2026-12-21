@@ -2,9 +2,11 @@ import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRouteSnapshot, provideRouter, RouterStateSnapshot, UrlTree } from '@angular/router';
 import { authGuard, roleGuard } from './auth.guard';
+import { AuthService } from '../services/auth.service';
 
 describe('auth guards', () => {
   beforeEach(() => {
+    TestBed.resetTestingModule();
     localStorage.clear();
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideHttpClient()]
@@ -25,23 +27,7 @@ describe('auth guards', () => {
   });
 
   it('roleGuard should block users without required role', () => {
-    localStorage.setItem(
-      'helpdesk_auth_session',
-      JSON.stringify({
-        accessToken: 'jwt',
-        expiresAtUtc: new Date(Date.now() + 3600 * 1000).toISOString(),
-        user: {
-          id: 4,
-          employeeCode: 'EMP-0004',
-          fullName: 'Jamie Employee',
-          email: 'employee1@helpdesk.local',
-          role: 'Employee',
-          departmentId: 2,
-          departmentName: 'Engineering',
-          lastLoginAtUtc: null
-        }
-      })
-    );
+    TestBed.overrideProvider(AuthService, { useValue: { isAuthenticated: () => true, hasAnyRole: () => false } });
 
     const route = { data: { roles: ['Admin'] } } as unknown as ActivatedRouteSnapshot;
     const result = TestBed.runInInjectionContext(() =>

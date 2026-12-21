@@ -52,6 +52,8 @@ public static class DependencyInjection
         services.Configure<StorageOptions>(configuration.GetSection(StorageOptions.SectionName));
         services.AddSingleton<IPasswordHasherService, PasswordHasherService>();
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
+        services.AddSingleton<Microsoft.AspNetCore.Authentication.Cookies.ITicketStore, SqlAuthenticationTicketStore>();
+        services.AddHostedService<ExpiredAuthenticationSessionCleanupService>();
         services.AddSingleton<IFileStorageService, LocalFileStorageService>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUserManagementService, UserManagementService>();

@@ -1,11 +1,12 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { firstValueFrom, of } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { authInterceptor } from '../interceptors/auth.interceptor';
 import { AuthService } from './auth.service';
 import { ResponseCacheService } from './response-cache.service';
-import { firstValueFrom, of } from 'rxjs';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -13,37 +14,36 @@ describe('AuthService', () => {
   let router: Router;
 
   beforeEach(() => {
-    localStorage.clear();
-
+    TestBed.resetTestingModule();
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()]
+      providers: [
+        provideRouter([]),
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting()
+      ]
     });
-
     service = TestBed.inject(AuthService);
     httpMock = TestBed.inject(HttpTestingController);
     router = TestBed.inject(Router);
   });
 
-  afterEach(() => {
-    httpMock.verify();
-    localStorage.clear();
-  });
+  afterEach(() => httpMock.verify());
 
-  it('should authenticate, store session, and expose current user', () => {
-    const expiresAtUtc = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  it('authenticates with cookies and keeps only the user profile in memory', () => {
+    service.login({ email: 'employee1@helpdesk.local', password: 'Password123!' }).subscribe();
 
-    service.login({ email: 'employee1@helpdesk.local', password: 'Password123!' }).subscribe((res) => {
-      expect(res.success).toBe(true);
-    });
+    const csrf = httpMock.expectOne(`${environment.apiBaseUrl}/auth/csrf`);
+    expect(csrf.request.withCredentials).toBe(true);
+    csrf.flush({ token: 'anonymous-csrf' });
 
-    const req = httpMock.expectOne(`${environment.apiBaseUrl}/auth/login`);
-    expect(req.request.method).toBe('POST');
-    req.flush({
+    const login = httpMock.expectOne(`${environment.apiBaseUrl}/auth/login`);
+    expect(login.request.method).toBe('POST');
+    expect(login.request.withCredentials).toBe(true);
+    expect(login.request.headers.get('X-CSRF-TOKEN')).toBe('anonymous-csrf');
+    login.flush({
       success: true,
       message: 'Login successful.',
       data: {
-        accessToken: 'jwt-token-123',
-        expiresAtUtc,
         user: {
           id: 4,
           employeeCode: 'EMP-0004',
@@ -58,62 +58,43 @@ describe('AuthService', () => {
     });
 
     expect(service.isAuthenticated()).toBe(true);
-    expect(service.getAccessToken()).toBe('jwt-token-123');
     expect(service.userRole()).toBe('Employee');
   });
 
-  it('should clear session and navigate to login on logout', () => {
+  it('fetches a new authenticated CSRF token for logout and clears local profile state', () => {
     const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-    const expiresAtUtc = new Date(Date.now() + 60 * 60 * 1000).toISOString();
-
-    localStorage.setItem(
-      'helpdesk_auth_session',
-      JSON.stringify({
-        accessToken: 'jwt-token-123',
-        expiresAtUtc,
-        user: {
-          id: 1,
-          employeeCode: 'EMP-0001',
-          fullName: 'System Administrator',
-          email: 'admin@helpdesk.local',
-          role: 'Admin',
-          departmentId: 1,
-          departmentName: 'Information Technology',
-          lastLoginAtUtc: null
-        }
-      })
-    );
-
-    // Re-create service instance to hydrate from localStorage
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()]
+    service.login({ email: 'employee1@helpdesk.local', password: 'Password123!' }).subscribe();
+    httpMock.expectOne(`${environment.apiBaseUrl}/auth/csrf`).flush({ token: 'anonymous-csrf' });
+    httpMock.expectOne(`${environment.apiBaseUrl}/auth/login`).flush({
+      success: true,
+      message: 'ok',
+      data: { user: { id: 4, employeeCode: 'E4', fullName: 'Jamie', email: 'employee1@helpdesk.local', role: 'Employee', departmentId: 2, departmentName: 'Engineering', lastLoginAtUtc: null } }
     });
-    const hydratedService = TestBed.inject(AuthService);
-    const hydratedHttpMock = TestBed.inject(HttpTestingController);
-    const hydratedRouter = TestBed.inject(Router);
-    const spy = vi.spyOn(hydratedRouter, 'navigate').mockResolvedValue(true);
 
-    hydratedService.logout(true);
+    service.logout();
+    const csrf = httpMock.expectOne(`${environment.apiBaseUrl}/auth/csrf`);
+    csrf.flush({ token: 'authenticated-csrf' });
+    const logout = httpMock.expectOne(`${environment.apiBaseUrl}/auth/logout`);
+    expect(logout.request.headers.get('X-CSRF-TOKEN')).toBe('authenticated-csrf');
+    logout.flush({ success: true, message: 'Logged out.', data: null });
 
-    const logoutReq = hydratedHttpMock.expectOne(`${environment.apiBaseUrl}/auth/logout`);
-    expect(logoutReq.request.method).toBe('POST');
-    logoutReq.flush({ success: true, message: 'Logged out successfully.', data: null });
+    expect(service.isAuthenticated()).toBe(false);
+    expect(navigateSpy).toHaveBeenCalledWith(['/login']);
 
-    expect(hydratedService.isAuthenticated()).toBe(false);
-    expect(hydratedService.getAccessToken()).toBeNull();
-    expect(spy).toHaveBeenCalledWith(['/login']);
-    navigateSpy.mockRestore();
+    service.login({ email: 'employee1@helpdesk.local', password: 'Password123!' }).subscribe();
+    const anonymousCsrf = httpMock.expectOne(`${environment.apiBaseUrl}/auth/csrf`);
+    anonymousCsrf.flush({ token: 'new-anonymous-csrf' });
+    const nextLogin = httpMock.expectOne(`${environment.apiBaseUrl}/auth/login`);
+    expect(nextLogin.request.headers.get('X-CSRF-TOKEN')).toBe('new-anonymous-csrf');
+    nextLogin.flush({ success: false, message: 'Invalid credentials.', data: null });
   });
 
-  it('should clear cached user responses when the session is cleared', async () => {
+  it('clears cached user responses when the session is cleared', async () => {
     const cache = TestBed.inject(ResponseCacheService);
     const request = vi.fn(() => of('cached'));
-    await firstValueFrom(cache.getOrCreate('dashboard:admin:1:Admin:1', 60_000, request));
-
+    await firstValueFrom(cache.getOrCreate('dashboard:admin:user-1', 60_000, request));
     service.clearSession();
-    await firstValueFrom(cache.getOrCreate('dashboard:admin:1:Admin:1', 60_000, request));
-
+    await firstValueFrom(cache.getOrCreate('dashboard:admin:user-1', 60_000, request));
     expect(request).toHaveBeenCalledTimes(2);
   });
 });
