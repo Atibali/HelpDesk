@@ -47,7 +47,7 @@
       <h2>Support Categories</h2>
       <div class="category-grid">
         @for (cat of quickCategories; track cat.name) {
-          <a class="category-item" routerLink="/tickets/new">
+          <a class="category-item" routerLink="/tickets/new" [queryParams]="{ category: cat.name }">
             <div class="category-name">{{ cat.name }}</div>
             <div class="category-desc">{{ cat.description }}</div>
           </a>

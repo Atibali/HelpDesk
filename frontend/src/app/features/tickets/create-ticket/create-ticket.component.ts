@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   CreateTicketRequest,
   CreateTicketResponse,
@@ -27,6 +27,7 @@ import { trimmedMinLength } from '../../../shared/utils/trimmed-min-length.valid
 export class CreateTicketComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly ticketService = inject(TicketService);
+  private readonly route = inject(ActivatedRoute);
   private readonly draftStorageKey = 'helpdesk.ticket-create-draft';
 
   protected readonly isSubmitting = signal(false);
@@ -70,6 +71,12 @@ export class CreateTicketComponent implements OnInit {
 
   ngOnInit(): void {
     this.restoreDraft();
+    this.route.queryParamMap.subscribe((params) => {
+      const category = params.get('category');
+      if (this.categories.includes(category as TicketCategory)) {
+        this.ticketForm.controls.category.setValue(category as TicketCategory);
+      }
+    });
     this.ticketForm.valueChanges.subscribe(() => {
       if (this.createdTicket()) {
         return;

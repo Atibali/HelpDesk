@@ -1,24 +1,22 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { CreateTicketComponent } from './create-ticket.component';
 
 describe('CreateTicketComponent', () => {
-  let httpMock: HttpTestingController;
-
   beforeEach(() => {
     sessionStorage.clear();
     TestBed.configureTestingModule({
       imports: [CreateTicketComponent],
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()]
     });
-    httpMock = TestBed.inject(HttpTestingController);
   });
 
   afterEach(() => {
-    httpMock.verify();
+    TestBed.inject(HttpTestingController).verify();
     sessionStorage.clear();
   });
 
@@ -54,6 +52,20 @@ describe('CreateTicketComponent', () => {
       .toBe('Updated draft title');
   });
 
+  it('selects the category passed from the dashboard support category link', () => {
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        queryParamMap: of(convertToParamMap({ category: 'Network' }))
+      }
+    });
+
+    const fixture = TestBed.createComponent(CreateTicketComponent);
+    fixture.detectChanges();
+
+    const category = fixture.nativeElement.querySelector('#category') as HTMLSelectElement;
+    expect(category.value).toBe('Network');
+  });
+
   it('shows actionable copy and preserves form values after an interrupted request', () => {
     const fixture = TestBed.createComponent(CreateTicketComponent);
     fixture.detectChanges();
@@ -73,7 +85,7 @@ describe('CreateTicketComponent', () => {
     fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit'));
     fixture.detectChanges();
 
-    const request = httpMock.expectOne(`${environment.apiBaseUrl}/tickets`);
+    const request = TestBed.inject(HttpTestingController).expectOne(`${environment.apiBaseUrl}/tickets`);
     request.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
     fixture.detectChanges();
 
