@@ -4,10 +4,14 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../models/api-response.model';
 import { PagedReportingHeadTickets, ReportingHeadDashboard } from '../models/reporting-head.model';
+import { AuthService } from './auth.service';
+import { DASHBOARD_CACHE_TTL_MS, ResponseCacheService, userCacheScope } from './response-cache.service';
 
 @Injectable({ providedIn: 'root' })
 export class ReportingHeadService {
   private readonly http = inject(HttpClient);
+  private readonly auth = inject(AuthService);
+  private readonly responseCache = inject(ResponseCacheService);
   private readonly baseUrl = `${environment.apiBaseUrl}/reporting-head`;
 
   getDashboard(departmentId?: number): Observable<ApiResponse<ReportingHeadDashboard>> {
@@ -15,7 +19,12 @@ export class ReportingHeadService {
     if (departmentId !== undefined && departmentId !== null) {
       params = params.set('departmentId', departmentId);
     }
-    return this.http.get<ApiResponse<ReportingHeadDashboard>>(`${this.baseUrl}/dashboard`, { params });
+    const scope = userCacheScope(this.auth.currentUser());
+    return this.responseCache.getOrCreate(
+      `dashboard:reporting:${scope}:requested-department:${departmentId ?? 'default'}`,
+      DASHBOARD_CACHE_TTL_MS,
+      () => this.http.get<ApiResponse<ReportingHeadDashboard>>(`${this.baseUrl}/dashboard`, { params })
+    );
   }
 
   getDepartmentTickets(filters: {

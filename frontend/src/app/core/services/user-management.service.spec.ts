@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { UserManagementService } from './user-management.service';
 
@@ -10,7 +11,7 @@ describe('UserManagementService', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting()]
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()]
     });
 
     service = TestBed.inject(UserManagementService);
@@ -47,5 +48,26 @@ describe('UserManagementService', () => {
     expect(req.request.method).toBe('PATCH');
     expect(req.request.body).toEqual({ isActive: false });
     req.flush({ success: true, message: 'User deactivated.', data: null });
+  });
+
+  it('should reuse department lookup data and invalidate it after a department update', () => {
+    service.getDepartments().subscribe();
+    service.getDepartments().subscribe();
+    const initial = httpMock.expectOne(`${environment.apiBaseUrl}/departments`);
+    initial.flush({ success: true, message: 'ok', data: [] });
+
+    service.updateDepartment(2, {
+      code: 'ENG',
+      name: 'Engineering',
+      description: null,
+      reportingHeadId: null,
+      isActive: true
+    }).subscribe();
+    const update = httpMock.expectOne(`${environment.apiBaseUrl}/departments/2`);
+    update.flush({ success: true, message: 'updated', data: null });
+
+    service.getDepartments().subscribe();
+    const refreshed = httpMock.expectOne(`${environment.apiBaseUrl}/departments`);
+    refreshed.flush({ success: true, message: 'ok', data: [] });
   });
 });

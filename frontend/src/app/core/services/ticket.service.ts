@@ -1,8 +1,9 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../models/api-response.model';
+import { DASHBOARD_CACHE_GROUPS, ResponseCacheService } from './response-cache.service';
 import {
   AddCommentRequest,
   ChangeTicketStatusRequest,
@@ -28,6 +29,7 @@ import {
 })
 export class TicketService {
   private readonly http = inject(HttpClient);
+  private readonly responseCache = inject(ResponseCacheService);
   private readonly ticketsUrl = `${environment.apiBaseUrl}/tickets`;
 
   getTickets(filter: TicketFilter = {}): Observable<ApiResponse<PagedResult<TicketListItem>>> {
@@ -72,35 +74,35 @@ export class TicketService {
   }
 
   createTicket(request: CreateTicketRequest): Observable<ApiResponse<CreateTicketResponse>> {
-    return this.http.post<ApiResponse<CreateTicketResponse>>(this.ticketsUrl, request);
+    return this.invalidateAfterSuccess(this.http.post<ApiResponse<CreateTicketResponse>>(this.ticketsUrl, request));
   }
 
   updateTicket(ticketId: number, request: UpdateTicketRequest): Observable<ApiResponse<TicketDetail>> {
-    return this.http.put<ApiResponse<TicketDetail>>(`${this.ticketsUrl}/${ticketId}`, request);
+    return this.invalidateAfterSuccess(this.http.put<ApiResponse<TicketDetail>>(`${this.ticketsUrl}/${ticketId}`, request));
   }
 
   changeStatus(ticketId: number, request: ChangeTicketStatusRequest): Observable<ApiResponse<TicketDetail>> {
-    return this.http.patch<ApiResponse<TicketDetail>>(`${this.ticketsUrl}/${ticketId}/status`, request);
+    return this.invalidateAfterSuccess(this.http.patch<ApiResponse<TicketDetail>>(`${this.ticketsUrl}/${ticketId}/status`, request));
   }
 
   resolveTicket(ticketId: number, request: ResolveTicketRequest): Observable<ApiResponse<TicketDetail>> {
-    return this.http.post<ApiResponse<TicketDetail>>(`${this.ticketsUrl}/${ticketId}/resolve`, request);
+    return this.invalidateAfterSuccess(this.http.post<ApiResponse<TicketDetail>>(`${this.ticketsUrl}/${ticketId}/resolve`, request));
   }
 
   reopenTicket(ticketId: number, request: ReopenTicketRequest): Observable<ApiResponse<TicketDetail>> {
-    return this.http.post<ApiResponse<TicketDetail>>(`${this.ticketsUrl}/${ticketId}/reopen`, request);
+    return this.invalidateAfterSuccess(this.http.post<ApiResponse<TicketDetail>>(`${this.ticketsUrl}/${ticketId}/reopen`, request));
   }
 
   closeTicket(ticketId: number, request: CloseTicketRequest = {}): Observable<ApiResponse<TicketDetail>> {
-    return this.http.post<ApiResponse<TicketDetail>>(`${this.ticketsUrl}/${ticketId}/close`, request);
+    return this.invalidateAfterSuccess(this.http.post<ApiResponse<TicketDetail>>(`${this.ticketsUrl}/${ticketId}/close`, request));
   }
 
   reviewTicket(ticketId: number, request: ReviewTicketRequest): Observable<ApiResponse<TicketDetail>> {
-    return this.http.post<ApiResponse<TicketDetail>>(`${this.ticketsUrl}/${ticketId}/review`, request);
+    return this.invalidateAfterSuccess(this.http.post<ApiResponse<TicketDetail>>(`${this.ticketsUrl}/${ticketId}/review`, request));
   }
 
   addComment(ticketId: number, request: AddCommentRequest): Observable<ApiResponse<TicketComment>> {
-    return this.http.post<ApiResponse<TicketComment>>(`${this.ticketsUrl}/${ticketId}/comments`, request);
+    return this.invalidateAfterSuccess(this.http.post<ApiResponse<TicketComment>>(`${this.ticketsUrl}/${ticketId}/comments`, request));
   }
 
   getAttachments(ticketId: number): Observable<ApiResponse<TicketAttachment[]>> {
@@ -113,10 +115,10 @@ export class TicketService {
       formData.append('files', file, file.name);
     }
 
-    return this.http.post<ApiResponse<TicketAttachment[]>>(
+    return this.invalidateAfterSuccess(this.http.post<ApiResponse<TicketAttachment[]>>(
       `${this.ticketsUrl}/${ticketId}/attachments`,
       formData
-    );
+    ));
   }
 
   downloadAttachment(ticketId: number, attachmentId: number): Observable<Blob> {
@@ -126,9 +128,9 @@ export class TicketService {
   }
 
   deleteAttachment(ticketId: number, attachmentId: number): Observable<ApiResponse<unknown>> {
-    return this.http.delete<ApiResponse<unknown>>(
+    return this.invalidateAfterSuccess(this.http.delete<ApiResponse<unknown>>(
       `${this.ticketsUrl}/${ticketId}/attachments/${attachmentId}`
-    );
+    ));
   }
 
   getTicketHistory(
@@ -156,6 +158,14 @@ export class TicketService {
     return this.http.get<ApiResponse<PagedResult<TicketAuditLogItem>>>(
       `${this.ticketsUrl}/${ticketId}/history`,
       { params }
+    );
+  }
+
+  private invalidateAfterSuccess<T>(request: Observable<ApiResponse<T>>): Observable<ApiResponse<T>> {
+    return request.pipe(
+      tap((response) => {
+        if (response.success) this.responseCache.invalidate(...DASHBOARD_CACHE_GROUPS);
+      })
     );
   }
 }

@@ -4,6 +4,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { AuthService } from './auth.service';
+import { ResponseCacheService } from './response-cache.service';
+import { firstValueFrom, of } from 'rxjs';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -102,5 +104,16 @@ describe('AuthService', () => {
     expect(hydratedService.getAccessToken()).toBeNull();
     expect(spy).toHaveBeenCalledWith(['/login']);
     navigateSpy.mockRestore();
+  });
+
+  it('should clear cached user responses when the session is cleared', async () => {
+    const cache = TestBed.inject(ResponseCacheService);
+    const request = vi.fn(() => of('cached'));
+    await firstValueFrom(cache.getOrCreate('dashboard:admin:1:Admin:1', 60_000, request));
+
+    service.clearSession();
+    await firstValueFrom(cache.getOrCreate('dashboard:admin:1:Admin:1', 60_000, request));
+
+    expect(request).toHaveBeenCalledTimes(2);
   });
 });

@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../models/api-response.model';
 import {
@@ -15,10 +15,14 @@ import {
   UpdateSupportSettingsRequest
 } from '../models/support.model';
 import { TicketCategory } from '../models/ticket.model';
+import { AuthService } from './auth.service';
+import { DASHBOARD_CACHE_TTL_MS, ResponseCacheService, userCacheScope } from './response-cache.service';
 
 @Injectable({ providedIn: 'root' })
 export class SupportService {
   private readonly http = inject(HttpClient);
+  private readonly auth = inject(AuthService);
+  private readonly responseCache = inject(ResponseCacheService);
   private readonly supportUrl = `${environment.apiBaseUrl}/support`;
 
   getOverview(): Observable<ApiResponse<SupportOverview>> {
@@ -57,7 +61,11 @@ export class SupportService {
     if (search.trim()) {
       params = params.set('search', search.trim());
     }
-    return this.http.get<ApiResponse<SupportDashboard>>(`${this.supportUrl}/dashboard`, { params });
+    const scope = userCacheScope(this.auth.currentUser());
+    const key = `dashboard:support:${scope}:${page}:${pageSize}:${status ?? ''}:${activeOnly}:${search.trim().toLowerCase()}`;
+    return this.responseCache.getOrCreate(key, DASHBOARD_CACHE_TTL_MS, () =>
+      this.http.get<ApiResponse<SupportDashboard>>(`${this.supportUrl}/dashboard`, { params })
+    );
   }
 
   getMyAssignedTickets(): Observable<ApiResponse<SupportAssignedTicket[]>> {
@@ -67,7 +75,7 @@ export class SupportService {
   updateMyAvailability(isAvailable: boolean): Observable<ApiResponse<SupportMemberStatus>> {
     return this.http.patch<ApiResponse<SupportMemberStatus>>(`${this.supportUrl}/me/availability`, {
       isAvailable
-    });
+    }).pipe(tap((response) => response.success && this.invalidateDashboards()));
   }
 
   updateMemberConfig(
@@ -77,13 +85,15 @@ export class SupportService {
     return this.http.put<ApiResponse<SupportMemberStatus>>(
       `${this.supportUrl}/members/${userId}`,
       request
-    );
+    ).pipe(tap((response) => response.success && this.invalidateDashboards()));
   }
 
   updateCapacitySettings(
     request: UpdateSupportSettingsRequest
   ): Observable<ApiResponse<SupportCapacitySummary>> {
-    return this.http.put<ApiResponse<SupportCapacitySummary>>(`${this.supportUrl}/settings`, request);
+    return this.http.put<ApiResponse<SupportCapacitySummary>>(`${this.supportUrl}/settings`, request).pipe(
+      tap((response) => response.success && this.invalidateDashboards())
+    );
   }
 
   getQueueOverview(
@@ -103,6 +113,12 @@ export class SupportService {
   }
 
   processQueue(): Observable<ApiResponse<QueueProcessResult>> {
-    return this.http.post<ApiResponse<QueueProcessResult>>(`${this.supportUrl}/queue/process`, {});
+    return this.http.post<ApiResponse<QueueProcessResult>>(`${this.supportUrl}/queue/process`, {}).pipe(
+      tap((response) => response.success && this.invalidateDashboards())
+    );
+  }
+
+  private invalidateDashboards(): void {
+    this.responseCache.invalidate('dashboard:admin', 'dashboard:support', 'dashboard:reporting');
   }
 }

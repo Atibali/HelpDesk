@@ -5,6 +5,7 @@ import { Observable, catchError, finalize, of, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../models/api-response.model';
 import { AuthSession, AuthUser, LoginRequest, LoginResponse } from '../models/auth.model';
+import { ResponseCacheService } from './response-cache.service';
 
 const AUTH_STORAGE_KEY = 'helpdesk_auth_session';
 
@@ -12,6 +13,7 @@ const AUTH_STORAGE_KEY = 'helpdesk_auth_session';
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
+  private readonly responseCache = inject(ResponseCacheService);
   private readonly authBaseUrl = `${environment.apiBaseUrl}/auth`;
 
   private readonly sessionSignal = signal<AuthSession | null>(this.readStoredSession());
@@ -85,6 +87,7 @@ export class AuthService {
   }
 
   clearSession(): void {
+    this.responseCache.clear();
     this.sessionSignal.set(null);
     localStorage.removeItem(AUTH_STORAGE_KEY);
   }
@@ -95,6 +98,15 @@ export class AuthService {
   }
 
   private saveSession(session: AuthSession): void {
+    const previousUser = this.sessionSignal()?.user;
+    if (
+      previousUser &&
+      (previousUser.id !== session.user.id ||
+        previousUser.role !== session.user.role ||
+        previousUser.departmentId !== session.user.departmentId)
+    ) {
+      this.responseCache.clear();
+    }
     this.sessionSignal.set(session);
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
   }
