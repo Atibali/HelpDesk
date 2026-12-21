@@ -7,12 +7,21 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HelpDesk.Infrastructure.Features.ReportingHead;
 
-public sealed class ReportingHeadService(IHelpDeskDbContext dbContext) : IReportingHeadService
+public sealed class ReportingHeadService(IHelpDeskDbContext dbContext, IAppCache? appCache = null) : IReportingHeadService
 {
     public async Task<ServiceResult<ReportingHeadDashboardDto>> GetDashboardAsync(
         CurrentUserContext currentUser,
         int? departmentId = null,
         CancellationToken cancellationToken = default)
+    {
+        var key = $"{currentUser.UserId}:{currentUser.Role}:{currentUser.DepartmentId}:{departmentId?.ToString() ?? "default"}";
+        if (appCache is not null)
+            return await appCache.GetOrCreateAsync("dashboards.reporting", key, TimeSpan.FromMinutes(3),
+                () => LoadDashboardAsync(currentUser, departmentId, cancellationToken));
+        return await LoadDashboardAsync(currentUser, departmentId, cancellationToken);
+    }
+
+    private async Task<ServiceResult<ReportingHeadDashboardDto>> LoadDashboardAsync(CurrentUserContext currentUser, int? departmentId, CancellationToken cancellationToken)
     {
         var (actor, department, error) = await ResolveTargetDepartmentAsync(currentUser, departmentId, cancellationToken);
         if (error is not null)

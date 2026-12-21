@@ -1,5 +1,6 @@
 using HelpDesk.Application.Common.Interfaces;
 using HelpDesk.Application.Common.Options;
+using HelpDesk.Application.Common.Services;
 using HelpDesk.Application.Features.Admin;
 using HelpDesk.Application.Features.Auth;
 using HelpDesk.Application.Features.Departments;
@@ -41,6 +42,9 @@ public static class DependencyInjection
                 sql.EnableRetryOnFailure(maxRetryCount: 3, maxRetryDelay: TimeSpan.FromSeconds(5), errorNumbersToAdd: null);
             });
         });
+
+        services.AddMemoryCache();
+        services.AddSingleton<IAppCache, MemoryAppCache>();
 
         services.AddScoped<IHelpDeskDbContext>(provider => provider.GetRequiredService<HelpDeskDbContext>());
 

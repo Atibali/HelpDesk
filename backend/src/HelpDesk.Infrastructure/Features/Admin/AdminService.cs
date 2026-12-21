@@ -13,9 +13,15 @@ namespace HelpDesk.Infrastructure.Features.Admin;
 public sealed partial class AdminService(
     IHelpDeskDbContext dbContext,
     ISupportEligibilityService supportService,
-    ITicketAssignmentService assignmentService) : IAdminService
+    ITicketAssignmentService assignmentService,
+    IAppCache? appCache = null) : IAdminService
 {
     public async Task<ServiceResult<AdminDashboardDto>> GetDashboardAsync(CancellationToken cancellationToken = default)
+        => appCache is null
+            ? await LoadDashboardAsync(cancellationToken)
+            : await appCache.GetOrCreateAsync("dashboards.admin", "global", TimeSpan.FromMinutes(3), () => LoadDashboardAsync(cancellationToken));
+
+    private async Task<ServiceResult<AdminDashboardDto>> LoadDashboardAsync(CancellationToken cancellationToken)
     {
         var tickets = await dbContext.Tickets
             .AsNoTracking()
@@ -166,6 +172,7 @@ public sealed partial class AdminService(
             cancellationToken);
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        appCache?.Invalidate("dashboards.admin", "support.overview", "support.dashboard", "support.queue");
 
         if (request.AutoAssignmentEnabled)
         {

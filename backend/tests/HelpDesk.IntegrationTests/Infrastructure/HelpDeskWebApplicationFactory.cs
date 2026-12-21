@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace HelpDesk.IntegrationTests.Infrastructure;
 
@@ -24,6 +25,7 @@ public sealed class HelpDeskWebApplicationFactory : WebApplicationFactory<Progra
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.ConfigureLogging(logging => logging.ClearProviders());
         builder.UseEnvironment("Testing");
         builder.UseSetting("Jwt:Issuer", "HelpDesk.IntegrationTests");
         builder.UseSetting("Jwt:Audience", "HelpDesk.IntegrationTests");

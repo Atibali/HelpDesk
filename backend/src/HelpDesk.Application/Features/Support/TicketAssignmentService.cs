@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HelpDesk.Application.Features.Support;
 
-public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITicketAssignmentService
+public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext, IAppCache? appCache = null) : ITicketAssignmentService
 {
     private static readonly SemaphoreSlim AssignmentGate = new(1, 1);
 
@@ -148,6 +148,7 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
         if (assignedCount > 0)
         {
             await dbContext.SaveChangesAsync(cancellationToken);
+            appCache?.Invalidate("support.overview", "support.dashboard", "support.queue", "dashboards.admin");
         }
 
         var remaining = queuedTickets.Count - assignedCount;
@@ -167,6 +168,16 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
         int recentLogsPageSize = 10,
         CancellationToken cancellationToken = default,
         bool includeRecentLogs = true)
+    {
+        var normalizedKey = $"{queuedPage}:{queuedPageSize}:{recentLogsPage}:{recentLogsPageSize}:{includeRecentLogs}";
+        if (appCache is not null)
+            return await appCache.GetOrCreateAsync("support.queue", normalizedKey, TimeSpan.FromMinutes(2),
+                () => LoadQueueOverviewAsync(queuedPage, queuedPageSize, recentLogsPage, recentLogsPageSize, cancellationToken, includeRecentLogs));
+        return await LoadQueueOverviewAsync(queuedPage, queuedPageSize, recentLogsPage, recentLogsPageSize, cancellationToken, includeRecentLogs);
+    }
+
+    private async Task<ServiceResult<AssignmentQueueOverviewDto>> LoadQueueOverviewAsync(
+        int queuedPage, int queuedPageSize, int recentLogsPage, int recentLogsPageSize, CancellationToken cancellationToken, bool includeRecentLogs)
     {
         var (_, autoAssignEnabled) = await LoadSettingsAsync(cancellationToken);
         queuedPage = queuedPage < 1 ? 1 : queuedPage;

@@ -6,11 +6,21 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HelpDesk.Application.Features.Departments;
 
-public sealed class DepartmentService(IHelpDeskDbContext dbContext) : IDepartmentService
+public sealed class DepartmentService(IHelpDeskDbContext dbContext, IAppCache? appCache = null) : IDepartmentService
 {
     public async Task<ServiceResult<IReadOnlyList<DepartmentDto>>> GetDepartmentsAsync(
         CurrentUserContext actor,
         CancellationToken cancellationToken = default)
+    {
+        var cacheKey = $"{actor.UserId}:{actor.Role}:{actor.DepartmentId}:{actor.IsAdmin}:{actor.IsReportingHead}";
+        if (appCache is not null)
+            return await appCache.GetOrCreateAsync("lookups.departments", cacheKey, TimeSpan.FromMinutes(10), async () =>
+                await LoadDepartmentsAsync(actor, cancellationToken));
+
+        return await LoadDepartmentsAsync(actor, cancellationToken);
+    }
+
+    private async Task<ServiceResult<IReadOnlyList<DepartmentDto>>> LoadDepartmentsAsync(CurrentUserContext actor, CancellationToken cancellationToken)
     {
         var query = dbContext.Departments
             .AsNoTracking()
@@ -81,6 +91,7 @@ public sealed class DepartmentService(IHelpDeskDbContext dbContext) : IDepartmen
 
         dbContext.Departments.Add(department);
         await dbContext.SaveChangesAsync(cancellationToken);
+        appCache?.Invalidate("lookups.departments", "dashboards.admin", "dashboards.reporting", "support.overview");
 
         var created = await LoadDepartmentDtoAsync(department.Id, cancellationToken);
         return ServiceResult<DepartmentDto>.Ok(created!, "Department created successfully.");
@@ -127,6 +138,7 @@ public sealed class DepartmentService(IHelpDeskDbContext dbContext) : IDepartmen
         department.UpdatedAtUtc = DateTime.UtcNow;
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        appCache?.Invalidate("lookups.departments", "dashboards.admin", "dashboards.reporting", "support.overview");
 
         var updated = await LoadDepartmentDtoAsync(department.Id, cancellationToken);
         return ServiceResult<DepartmentDto>.Ok(updated!, "Department updated successfully.");

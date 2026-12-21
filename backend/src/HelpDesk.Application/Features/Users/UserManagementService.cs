@@ -11,8 +11,12 @@ namespace HelpDesk.Application.Features.Users;
 public sealed class UserManagementService(
     IHelpDeskDbContext dbContext,
     IPasswordHasherService passwordHasher,
-    ITicketAssignmentService? assignmentService = null) : IUserManagementService
+    ITicketAssignmentService? assignmentService = null,
+    IAppCache? appCache = null) : IUserManagementService
 {
+    private void InvalidateCachedViews() => appCache?.Invalidate(
+        "lookups.departments", "dashboards.admin", "dashboards.reporting", "support.overview", "support.dashboard", "support.queue");
+
     public async Task<ServiceResult<IReadOnlyList<RoleDto>>> GetRolesAsync(CancellationToken cancellationToken = default)
     {
         var roles = await dbContext.Roles
@@ -197,6 +201,7 @@ public sealed class UserManagementService(
 
         dbContext.Users.Add(user);
         await dbContext.SaveChangesAsync(cancellationToken);
+        InvalidateCachedViews();
 
         if (request.IsActive && request.RoleId == (int)UserRole.SupportTeam && assignmentService is not null)
         {
@@ -340,6 +345,7 @@ public sealed class UserManagementService(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        InvalidateCachedViews();
 
         if (request.IsActive && request.RoleId == (int)UserRole.SupportTeam && assignmentService is not null)
         {
@@ -370,6 +376,7 @@ public sealed class UserManagementService(
         user.IsActive = isActive;
         user.UpdatedAtUtc = DateTime.UtcNow;
         await dbContext.SaveChangesAsync(cancellationToken);
+        InvalidateCachedViews();
 
         if (isActive && user.RoleId == (int)UserRole.SupportTeam && assignmentService is not null)
         {
@@ -395,6 +402,7 @@ public sealed class UserManagementService(
         user.PasswordHash = passwordHasher.HashPassword(user, request.NewPassword);
         user.UpdatedAtUtc = DateTime.UtcNow;
         await dbContext.SaveChangesAsync(cancellationToken);
+        InvalidateCachedViews();
 
         return ServiceResult<object?>.Ok(null, "Password reset successfully.");
     }

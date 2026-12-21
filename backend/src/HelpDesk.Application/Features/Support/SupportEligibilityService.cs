@@ -10,7 +10,8 @@ namespace HelpDesk.Application.Features.Support;
 
 public sealed class SupportEligibilityService(
     IHelpDeskDbContext dbContext,
-    ITicketAssignmentService? assignmentService = null) : ISupportEligibilityService
+    ITicketAssignmentService? assignmentService = null,
+    IAppCache? appCache = null) : ISupportEligibilityService
 {
     public static readonly TicketStatus[] ActiveWorkloadStatuses =
     [
@@ -20,6 +21,11 @@ public sealed class SupportEligibilityService(
     ];
 
     public async Task<ServiceResult<SupportOverviewDto>> GetOverviewAsync(CancellationToken cancellationToken = default)
+        => appCache is null
+            ? await LoadOverviewAsync(cancellationToken)
+            : await appCache.GetOrCreateAsync("support.overview", "all", TimeSpan.FromMinutes(2), () => LoadOverviewAsync(cancellationToken));
+
+    private async Task<ServiceResult<SupportOverviewDto>> LoadOverviewAsync(CancellationToken cancellationToken)
     {
         var (defaultCap, autoAssignEnabled) = await LoadSettingsAsync(cancellationToken);
         var members = await BuildMemberStatusesAsync(defaultCap, cancellationToken);
@@ -61,6 +67,18 @@ public sealed class SupportEligibilityService(
         bool activeOnly = false,
         string? search = null,
         CancellationToken cancellationToken = default)
+    {
+        var normalizedPage = page > 0 ? page : 1;
+        var normalizedSize = pageSize is >= 1 and <= 100 ? pageSize : 10;
+        var cacheKey = $"{userId}:{normalizedPage}:{normalizedSize}:{status}:{activeOnly}:{search?.Trim().ToLowerInvariant()}";
+        if (appCache is not null)
+            return await appCache.GetOrCreateAsync("support.dashboard", cacheKey, TimeSpan.FromMinutes(2),
+                () => LoadMyDashboardAsync(userId, page, pageSize, status, activeOnly, search, cancellationToken));
+        return await LoadMyDashboardAsync(userId, page, pageSize, status, activeOnly, search, cancellationToken);
+    }
+
+    private async Task<ServiceResult<SupportDashboardDto>> LoadMyDashboardAsync(
+        int userId, int page, int pageSize, TicketStatus? status, bool activeOnly, string? search, CancellationToken cancellationToken)
     {
         var profileResult = await GetMyStatusAsync(userId, cancellationToken);
         if (!profileResult.Succeeded)
@@ -281,6 +299,7 @@ public sealed class SupportEligibilityService(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        appCache?.Invalidate("support.overview", "support.dashboard", "support.queue", "dashboards.admin");
 
         if (isAvailable && assignmentService is not null)
         {
@@ -353,6 +372,7 @@ public sealed class SupportEligibilityService(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        appCache?.Invalidate("support.overview", "support.dashboard", "support.queue", "dashboards.admin");
 
         if (request.IsAvailable && request.IsEligibleForAutoAssign && assignmentService is not null)
         {
@@ -387,6 +407,7 @@ public sealed class SupportEligibilityService(
             cancellationToken);
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        appCache?.Invalidate("support.overview", "support.dashboard", "support.queue", "dashboards.admin");
 
         if (request.AutoAssignmentEnabled && assignmentService is not null)
         {

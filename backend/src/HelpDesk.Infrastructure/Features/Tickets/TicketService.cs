@@ -15,8 +15,12 @@ public sealed class TicketService(
     ITicketNumberGenerator numberGenerator,
     ITicketAssignmentService? assignmentService = null,
     INotificationService? notificationService = null,
-    ILogger<TicketService>? logger = null) : ITicketService
+    ILogger<TicketService>? logger = null,
+    IAppCache? appCache = null) : ITicketService
 {
+    private void InvalidateCachedViews() => appCache?.Invalidate(
+        "dashboards.admin", "dashboards.reporting", "support.overview", "support.dashboard", "support.queue");
+
     public async Task<ServiceResult<CreateTicketResponse>> CreateTicketAsync(
         CreateTicketRequest request,
         CurrentUserContext currentUser,
@@ -97,6 +101,7 @@ public sealed class TicketService(
         });
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        InvalidateCachedViews();
 
         if (hasAvailableHead)
         {
@@ -412,6 +417,7 @@ public sealed class TicketService(
                 $"Ticket {ticket.TicketNumber} was updated by {actor.FullName}. Updated fields: {string.Join(", ", updatedFields)}.",
                 now);
             await dbContext.SaveChangesAsync(cancellationToken);
+        InvalidateCachedViews();
 
             if (priorityOrCategoryChanged &&
                 assignmentService is not null &&
@@ -474,6 +480,7 @@ public sealed class TicketService(
             now);
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        InvalidateCachedViews();
 
         return await ReloadDetailResultAsync(ticket.Id, actor!, $"Ticket moved to {request.TargetStatus}.", cancellationToken);
     }
@@ -528,6 +535,7 @@ public sealed class TicketService(
             now);
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        InvalidateCachedViews();
 
         if (assignmentService is not null && ticket.AssignedToUserId.HasValue)
         {
@@ -608,12 +616,14 @@ public sealed class TicketService(
                 }
 
                 await dbContext.SaveChangesAsync(cancellationToken);
+        InvalidateCachedViews();
                 return true;
             }, cancellationToken);
         }
         else
         {
             await dbContext.SaveChangesAsync(cancellationToken);
+        InvalidateCachedViews();
         }
 
         return await ReloadDetailResultAsync(ticket.Id, actor, "Ticket reopened successfully.", cancellationToken);
@@ -665,6 +675,7 @@ public sealed class TicketService(
             now);
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        InvalidateCachedViews();
 
         if (assignmentService is not null && ticket.AssignedToUserId.HasValue)
         {
@@ -764,6 +775,7 @@ public sealed class TicketService(
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
+        InvalidateCachedViews();
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -858,6 +870,7 @@ public sealed class TicketService(
             now);
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        InvalidateCachedViews();
 
         return ServiceResult<TicketCommentDto>.Ok(
             new TicketCommentDto(comment.Id, actor.Id, actor.FullName, actor.Role.Name, comment.CommentText, comment.IsInternalNote, comment.CreatedAtUtc),
@@ -1238,6 +1251,7 @@ public sealed class TicketService(
             {
                 dbContext.Notifications.AddRange(created);
                 await dbContext.SaveChangesAsync(cancellationToken);
+        InvalidateCachedViews();
             }
         }
         catch (Exception ex)
