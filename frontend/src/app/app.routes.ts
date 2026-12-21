@@ -1,53 +1,37 @@
 import { Routes } from '@angular/router';
 import { authGuard, guestGuard, roleGuard } from './core/guards/auth.guard';
-import { AdminDashboardComponent } from './features/admin/admin-dashboard/admin-dashboard.component';
-import { AdminSettingsComponent } from './features/admin/admin-settings/admin-settings.component';
-import { UserManagementComponent } from './features/admin/user-management/user-management.component';
-import { LoginComponent } from './features/auth/login/login.component';
-import { HomeComponent } from './features/home/home.component';
-import { NotificationsComponent } from './features/notifications/notifications.component';
-import { OverviewComponent } from './features/overview/overview.component';
-import { SupportCapacityComponent } from './features/support/support-capacity.component';
-import { SupportDashboardComponent } from './features/support/support-dashboard/support-dashboard.component';
-import { ReportingHeadDashboardComponent } from './features/team/reporting-head-dashboard/reporting-head-dashboard.component';
-import { TeamDirectoryComponent } from './features/team/team-directory.component';
-import { CreateTicketComponent } from './features/tickets/create-ticket/create-ticket.component';
-import { TicketDetailComponent } from './features/tickets/ticket-detail/ticket-detail.component';
-import { TicketListComponent } from './features/tickets/ticket-list/ticket-list.component';
-import { MainLayoutComponent } from './shared/layout/main-layout/main-layout.component';
-
 export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    component: HomeComponent
+    loadComponent: () => import('./features/home/home.component').then((m) => m.HomeComponent)
   },
   {
     path: 'login',
-    component: LoginComponent,
+    loadComponent: () => import('./features/auth/login/login.component').then((m) => m.LoginComponent),
     canActivate: [guestGuard]
   },
   {
     path: '',
-    component: MainLayoutComponent,
+    loadComponent: () => import('./shared/layout/main-layout/main-layout.component').then((m) => m.MainLayoutComponent),
     canActivate: [authGuard],
     children: [
-      { path: 'dashboard', component: OverviewComponent },
+      { path: 'dashboard', loadComponent: () => import('./features/overview/overview.component').then((m) => m.OverviewComponent) },
       { path: 'overview', redirectTo: 'dashboard', pathMatch: 'full' },
-      { path: 'tickets', component: TicketListComponent },
+      { path: 'tickets', loadComponent: () => import('./features/tickets/ticket-list/ticket-list.component').then((m) => m.TicketListComponent) },
       {
         path: 'tickets/new',
-        component: CreateTicketComponent,
+        loadComponent: () => import('./features/tickets/create-ticket/create-ticket.component').then((m) => m.CreateTicketComponent),
         canActivate: [roleGuard],
         data: {
           roles: ['Employee']
         }
       },
-      { path: 'tickets/:id', component: TicketDetailComponent },
-      { path: 'notifications', component: NotificationsComponent },
+      { path: 'tickets/:id', loadComponent: () => import('./features/tickets/ticket-detail/ticket-detail.component').then((m) => m.TicketDetailComponent) },
+      { path: 'notifications', loadComponent: () => import('./features/notifications/notifications.component').then((m) => m.NotificationsComponent) },
       {
         path: 'support-dashboard',
-        component: SupportDashboardComponent,
+        loadComponent: () => import('./features/support/support-dashboard/support-dashboard.component').then((m) => m.SupportDashboardComponent),
         canActivate: [roleGuard],
         data: {
           roles: ['SupportTeam']
@@ -55,7 +39,7 @@ export const routes: Routes = [
       },
       {
         path: 'support-capacity',
-        component: SupportCapacityComponent,
+        loadComponent: () => import('./features/support/support-capacity.component').then((m) => m.SupportCapacityComponent),
         canActivate: [roleGuard],
         data: {
           roles: ['SupportTeam', 'Admin']
@@ -63,7 +47,7 @@ export const routes: Routes = [
       },
       {
         path: 'reporting-head',
-        component: ReportingHeadDashboardComponent,
+        loadComponent: () => import('./features/team/reporting-head-dashboard/reporting-head-dashboard.component').then((m) => m.ReportingHeadDashboardComponent),
         canActivate: [roleGuard],
         data: {
           roles: ['ReportingHead']
@@ -71,7 +55,7 @@ export const routes: Routes = [
       },
       {
         path: 'team',
-        component: TeamDirectoryComponent,
+        loadComponent: () => import('./features/team/team-directory.component').then((m) => m.TeamDirectoryComponent),
         canActivate: [roleGuard],
         data: {
           roles: ['ReportingHead', 'Admin']
@@ -79,7 +63,7 @@ export const routes: Routes = [
       },
       {
         path: 'admin-dashboard',
-        component: AdminDashboardComponent,
+        loadComponent: () => import('./features/admin/admin-dashboard/admin-dashboard.component').then((m) => m.AdminDashboardComponent),
         canActivate: [roleGuard],
         data: {
           roles: ['Admin']
@@ -87,7 +71,7 @@ export const routes: Routes = [
       },
       {
         path: 'admin-settings',
-        component: AdminSettingsComponent,
+        loadComponent: () => import('./features/admin/admin-settings/admin-settings.component').then((m) => m.AdminSettingsComponent),
         canActivate: [roleGuard],
         data: {
           roles: ['Admin']
@@ -95,7 +79,7 @@ export const routes: Routes = [
       },
       {
         path: 'admin',
-        component: UserManagementComponent,
+        loadComponent: () => import('./features/admin/user-management/user-management.component').then((m) => m.UserManagementComponent),
         canActivate: [roleGuard],
         data: {
           roles: ['Admin']

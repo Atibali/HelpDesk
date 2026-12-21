@@ -246,7 +246,7 @@
             </tr>
           </thead>
           <tbody>
-            @for (member of data.teamMembers; track member.userId) {
+            @for (member of pagedTeamMembers(); track member.userId) {
               <tr>
                 <td>
                   <div class="member-name">{{ member.fullName }}</div>
@@ -265,6 +265,15 @@
           </tbody>
         </table>
       </div>
+      <app-pagination
+        [page]="teamPage()"
+        [pageSize]="teamPageSize()"
+        [totalCount]="data.teamMembers.length"
+        itemLabel="team member(s)"
+        [pageSizeOptions]="[10, 20, 50]"
+        (pageChange)="teamPage.set($event)"
+        (pageSizeChange)="teamPageSize.set($event); teamPage.set(1)"
+      />
     </section>
 
     @if (reviewingTicket(); as target) {

@@ -90,13 +90,15 @@ export class SupportService {
     queuedPage = 1,
     queuedPageSize = 10,
     recentLogsPage = 1,
-    recentLogsPageSize = 10
+    recentLogsPageSize = 10,
+    includeRecentLogs = true
   ): Observable<ApiResponse<AssignmentQueueOverview>> {
     const params = new HttpParams()
       .set('queuedPage', queuedPage)
       .set('queuedPageSize', queuedPageSize)
       .set('recentLogsPage', recentLogsPage)
-      .set('recentLogsPageSize', recentLogsPageSize);
+      .set('recentLogsPageSize', recentLogsPageSize)
+      .set('includeRecentLogs', includeRecentLogs);
     return this.http.get<ApiResponse<AssignmentQueueOverview>>(`${this.supportUrl}/queue`, { params });
   }
 

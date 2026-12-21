@@ -126,6 +126,7 @@ public sealed class SupportController(
         [FromQuery] int queuedPageSize,
         [FromQuery] int recentLogsPage,
         [FromQuery] int recentLogsPageSize,
+        [FromQuery] bool includeRecentLogs,
         CancellationToken cancellationToken)
     {
         var result = await assignmentService.GetQueueOverviewAsync(
@@ -133,7 +134,8 @@ public sealed class SupportController(
             queuedPageSize,
             recentLogsPage,
             recentLogsPageSize,
-            cancellationToken);
+            cancellationToken,
+            includeRecentLogs);
         return this.ToActionResult(result);
     }
 

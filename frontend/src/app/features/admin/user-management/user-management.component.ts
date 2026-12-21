@@ -62,6 +62,12 @@ export class UserManagementComponent implements OnInit {
   protected pageSize = 10;
   protected readonly roles = signal<RoleOption[]>([]);
   protected readonly departments = signal<DepartmentItem[]>([]);
+  protected readonly departmentPage = signal(1);
+  protected readonly departmentPageSize = signal(10);
+  protected readonly visibleDepartments = computed(() => {
+    const start = (this.departmentPage() - 1) * this.departmentPageSize();
+    return this.departments().slice(start, start + this.departmentPageSize());
+  });
   protected readonly currentUserId = computed(() => this.authService.currentUser()?.id ?? 0);
 
   protected readonly categories = ['Hardware', 'Software', 'Network', 'Access'] as const;
@@ -429,7 +435,10 @@ export class UserManagementComponent implements OnInit {
 
   private refreshAfterMutation(): void {
     this.userService.getDepartments().subscribe({
-      next: (res) => this.departments.set(res.data ?? [])
+      next: (res) => {
+        this.departments.set(res.data ?? []);
+        this.departmentPage.set(1);
+      }
     });
     this.applyFilters();
   }

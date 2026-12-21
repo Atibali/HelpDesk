@@ -92,7 +92,7 @@
               </tr>
             </thead>
             <tbody>
-              @for (m of members(); track m.userId) {
+              @for (m of visibleMembers(); track m.userId) {
                 <tr>
                   <td>
                     <div class="primary-cell">{{ m.fullName }}</div>
@@ -153,6 +153,15 @@
             </tbody>
           </table>
         </div>
+        <app-pagination
+          [page]="memberPage()"
+          [pageSize]="memberPageSize()"
+          [totalCount]="members().length"
+          itemLabel="support member(s)"
+          [pageSizeOptions]="[10, 20, 50]"
+          (pageChange)="memberPage.set($event)"
+          (pageSizeChange)="memberPageSize.set($event); memberPage.set(1)"
+        />
       }
     </app-ui-card>
 
@@ -231,19 +240,28 @@
               </tbody>
             </table>
           </div>
-          <app-pagination
-            [page]="q.queuedPage"
-            [pageSize]="q.queuedPageSize"
-            [totalCount]="q.queuedTotalCount"
-            itemLabel="queued ticket(s)"
-            (pageChange)="goToQueuedPage($event)"
-            (pageSizeChange)="onQueuedPageSizeChange($event)"
-          />
         }
+        <app-pagination
+          [page]="q.queuedPage"
+          [pageSize]="q.queuedPageSize"
+          [totalCount]="q.queuedTotalCount"
+          itemLabel="queued ticket(s)"
+          (pageChange)="goToQueuedPage($event)"
+          (pageSizeChange)="onQueuedPageSizeChange($event)"
+        />
       </app-ui-card>
 
-      @if (q.recentAssignmentLogs.length > 0) {
-        <app-ui-card title="Recent Assignment Activity" [noPadding]="true">
+      <app-ui-card title="Recent Assignment Activity" [noPadding]="true">
+        @if (!recentActivityRequested()) {
+          <div class="hd-state-box activity-prompt">
+            <span>Load the latest assignment activity when you need it.</span>
+            <button type="button" class="hd-btn hd-btn-secondary" (click)="loadRecentActivity()">
+              Load activity
+            </button>
+          </div>
+        } @else if (q.recentAssignmentLogs.length === 0) {
+          <div class="hd-state-box">No recent assignment activity found.</div>
+        } @else {
           <div class="hd-table-wrap">
             <table class="hd-table">
               <thead>
@@ -287,8 +305,8 @@
             (pageChange)="goToRecentLogsPage($event)"
             (pageSizeChange)="onRecentLogsPageSizeChange($event)"
           />
-        </app-ui-card>
-      }
+        }
+      </app-ui-card>
     }
   } @else if (myStatus(); as me) {
     <app-ui-card [title]="me.fullName" [subtitle]="me.email + ' · ' + (me.departmentName ?? 'IT Support')">

@@ -45,7 +45,14 @@ export class SupportCapacityComponent implements OnInit {
   protected readonly myStatus = signal<SupportMemberStatus | null>(null);
   protected readonly summary = signal<SupportCapacitySummary | null>(null);
   protected readonly members = signal<SupportMemberStatus[]>([]);
+  protected readonly memberPage = signal(1);
+  protected readonly memberPageSize = signal(10);
+  protected readonly visibleMembers = computed(() => {
+    const start = (this.memberPage() - 1) * this.memberPageSize();
+    return this.members().slice(start, start + this.memberPageSize());
+  });
   protected readonly queueOverview = signal<AssignmentQueueOverview | null>(null);
+  protected readonly recentActivityRequested = signal(false);
   protected queuedPage = 1;
   protected queuedPageSize = 10;
   protected recentLogsPage = 1;
@@ -67,7 +74,7 @@ export class SupportCapacityComponent implements OnInit {
     this.loadData();
   }
 
-  protected loadData(): void {
+  protected loadData(includeRecentLogs = false): void {
     this.loading.set(true);
     this.errorMessage.set(null);
 
@@ -78,7 +85,8 @@ export class SupportCapacityComponent implements OnInit {
           this.queuedPage,
           this.queuedPageSize,
           this.recentLogsPage,
-          this.recentLogsPageSize
+          this.recentLogsPageSize,
+          includeRecentLogs
         )
       }).subscribe({
         next: ({ overview, queue }) => {
@@ -207,7 +215,7 @@ export class SupportCapacityComponent implements OnInit {
 
   protected goToQueuedPage(page: number): void {
     this.queuedPage = page;
-    this.loadData();
+    this.loadQueue();
   }
 
   protected onQueuedPageSizeChange(nextSize?: number): void {
@@ -215,12 +223,12 @@ export class SupportCapacityComponent implements OnInit {
       this.queuedPageSize = nextSize;
     }
     this.queuedPage = 1;
-    this.loadData();
+    this.loadQueue();
   }
 
   protected goToRecentLogsPage(page: number): void {
     this.recentLogsPage = page;
-    this.loadData();
+    this.loadQueue(true);
   }
 
   protected onRecentLogsPageSizeChange(nextSize?: number): void {
@@ -228,7 +236,28 @@ export class SupportCapacityComponent implements OnInit {
       this.recentLogsPageSize = nextSize;
     }
     this.recentLogsPage = 1;
-    this.loadData();
+    this.loadQueue(true);
+  }
+
+  protected loadRecentActivity(): void {
+    this.recentActivityRequested.set(true);
+    this.loadQueue(true);
+  }
+
+  private loadQueue(includeRecentLogs = this.recentActivityRequested()): void {
+    this.supportService
+      .getQueueOverview(
+        this.queuedPage,
+        this.queuedPageSize,
+        this.recentLogsPage,
+        this.recentLogsPageSize,
+        includeRecentLogs
+      )
+      .subscribe({
+        next: (res) => this.queueOverview.set(res.data),
+        error: (err: unknown) =>
+          this.errorMessage.set(this.extractError(err, 'Unable to load assignment queue.'))
+      });
   }
 
   protected queuedPageCount(totalCount: number, pageSize: number): number {

@@ -512,7 +512,18 @@
           }
         </app-ui-card>
 
-        <app-ticket-timeline [ticketId]="t.id" [refreshTrigger]="timelineRefreshTick()" />
+        @defer (on interaction) {
+          <app-ticket-timeline [ticketId]="t.id" [refreshTrigger]="timelineRefreshTick()" />
+        } @placeholder {
+          <div class="hd-card state-card">
+            <span>Activity history loads when requested.</span>
+            <button type="button" class="hd-btn hd-btn-secondary hd-btn-sm">
+              Load activity history
+            </button>
+          </div>
+        } @loading (minimum 150ms) {
+          <div class="hd-card state-card"><span>Loading activity history…</span></div>
+        }
       </div>
 
       <!-- Right Sticky Details Sidebar -->

@@ -84,7 +84,7 @@
             </tr>
           </thead>
           <tbody>
-            @for (dept of data.departments; track dept.departmentId) {
+            @for (dept of visibleDepartments(); track dept.departmentId) {
               <tr>
                 <td>
                   <span class="dept-code">{{ dept.departmentCode }}</span>
@@ -106,6 +106,15 @@
           </tbody>
         </table>
       </div>
+      <app-pagination
+        [page]="departmentPage()"
+        [pageSize]="departmentPageSize()"
+        [totalCount]="data.departments.length"
+        itemLabel="department(s)"
+        [pageSizeOptions]="[10, 20, 50]"
+        (pageChange)="departmentPage.set($event)"
+        (pageSizeChange)="departmentPageSize.set($event); departmentPage.set(1)"
+      />
     </section>
   } @else if (errorMessage(); as err) {
     <section class="state-card">

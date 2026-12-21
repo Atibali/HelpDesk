@@ -19,5 +19,6 @@ public interface ITicketAssignmentService
         int queuedPageSize = 10,
         int recentLogsPage = 1,
         int recentLogsPageSize = 10,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool includeRecentLogs = true);
 }

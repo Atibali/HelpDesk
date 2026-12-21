@@ -204,7 +204,7 @@
               </tr>
             </thead>
             <tbody>
-              @for (dept of departments(); track dept.id) {
+              @for (dept of visibleDepartments(); track dept.id) {
                 <tr>
                   <td class="nowrap-cell">
                     <app-status-badge [label]="dept.code" tone="indigo" [mono]="true" size="sm" />
@@ -235,6 +235,15 @@
             </tbody>
           </table>
         </div>
+        <app-pagination
+          [page]="departmentPage()"
+          [pageSize]="departmentPageSize()"
+          [totalCount]="departments().length"
+          itemLabel="department(s)"
+          [pageSizeOptions]="[10, 20, 50]"
+          (pageChange)="departmentPage.set($event)"
+          (pageSizeChange)="departmentPageSize.set($event); departmentPage.set(1)"
+        />
       }
     </app-ui-card>
   }

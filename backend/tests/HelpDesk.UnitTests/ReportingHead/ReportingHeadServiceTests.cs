@@ -43,8 +43,9 @@ public sealed class ReportingHeadServiceTests
             int queuedPageSize = 10,
             int recentLogsPage = 1,
             int recentLogsPageSize = 10,
-            CancellationToken cancellationToken = default)
-            => inner.GetQueueOverviewAsync(queuedPage, queuedPageSize, recentLogsPage, recentLogsPageSize, cancellationToken);
+            CancellationToken cancellationToken = default,
+            bool includeRecentLogs = true)
+            => inner.GetQueueOverviewAsync(queuedPage, queuedPageSize, recentLogsPage, recentLogsPageSize, cancellationToken, includeRecentLogs);
     }
 
     private sealed class FailingNotificationService : INotificationService

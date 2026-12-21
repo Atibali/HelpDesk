@@ -83,6 +83,14 @@ export class ReportingHeadDashboardComponent implements OnInit {
     return items.slice(start, start + this.pageSize);
   });
 
+  protected readonly teamPage = signal(1);
+  protected readonly teamPageSize = signal(10);
+  protected readonly pagedTeamMembers = computed(() => {
+    const members = this.dashboard()?.teamMembers ?? [];
+    const start = (this.teamPage() - 1) * this.teamPageSize();
+    return members.slice(start, start + this.teamPageSize());
+  });
+
   protected readonly reviewPageTotalPages = computed(() =>
     Math.ceil(this.filteredTickets().length / this.pageSize)
   );
@@ -130,6 +138,7 @@ export class ReportingHeadDashboardComponent implements OnInit {
   protected loadDashboard(): void {
     this.loading.set(true);
     this.errorMessage.set(null);
+    this.teamPage.set(1);
 
     if (this.isAdmin() && this.selectedDepartmentId === undefined) {
       const departments = this.departments();

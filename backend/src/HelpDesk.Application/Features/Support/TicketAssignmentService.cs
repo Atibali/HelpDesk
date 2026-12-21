@@ -165,7 +165,8 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
         int queuedPageSize = 10,
         int recentLogsPage = 1,
         int recentLogsPageSize = 10,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool includeRecentLogs = true)
     {
         var (_, autoAssignEnabled) = await LoadSettingsAsync(cancellationToken);
         queuedPage = queuedPage < 1 ? 1 : queuedPage;
@@ -218,27 +219,32 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext) : ITic
             .Take(queuedPageSize)
             .ToList();
 
-        var recentLogsTotalCount = await dbContext.TicketAssignmentLogs
-            .AsNoTracking()
-            .CountAsync(cancellationToken);
+        var recentLogsTotalCount = 0;
+        var recentLogs = new List<AssignmentLogItemDto>();
+        if (includeRecentLogs)
+        {
+            recentLogsTotalCount = await dbContext.TicketAssignmentLogs
+                .AsNoTracking()
+                .CountAsync(cancellationToken);
 
-        var recentLogs = await dbContext.TicketAssignmentLogs
-            .AsNoTracking()
-            .OrderByDescending(l => l.CreatedAtUtc)
-            .ThenByDescending(l => l.Id)
-            .Skip((recentLogsPage - 1) * recentLogsPageSize)
-            .Take(recentLogsPageSize)
-            .Select(l => new AssignmentLogItemDto(
-                l.Id,
-                l.TicketId,
-                l.Ticket.TicketNumber,
-                l.EventType.ToString(),
-                l.AssignedToUser != null ? l.AssignedToUser.FullName : null,
-                l.PreviousAssignedToUser != null ? l.PreviousAssignedToUser.FullName : null,
-                l.Reason,
-                l.SupportWorkloadAtTime,
-                l.CreatedAtUtc))
-            .ToListAsync(cancellationToken);
+            recentLogs = await dbContext.TicketAssignmentLogs
+                .AsNoTracking()
+                .OrderByDescending(l => l.CreatedAtUtc)
+                .ThenByDescending(l => l.Id)
+                .Skip((recentLogsPage - 1) * recentLogsPageSize)
+                .Take(recentLogsPageSize)
+                .Select(l => new AssignmentLogItemDto(
+                    l.Id,
+                    l.TicketId,
+                    l.Ticket.TicketNumber,
+                    l.EventType.ToString(),
+                    l.AssignedToUser != null ? l.AssignedToUser.FullName : null,
+                    l.PreviousAssignedToUser != null ? l.PreviousAssignedToUser.FullName : null,
+                    l.Reason,
+                    l.SupportWorkloadAtTime,
+                    l.CreatedAtUtc))
+                .ToListAsync(cancellationToken);
+        }
 
         var overview = new AssignmentQueueOverviewDto(
             AutoAssignmentEnabled: autoAssignEnabled,
