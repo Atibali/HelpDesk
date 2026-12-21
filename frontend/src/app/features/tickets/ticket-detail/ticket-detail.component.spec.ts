@@ -73,7 +73,7 @@ describe('TicketDetailComponent approval workflow', () => {
     ...overrides
   });
 
-  it('renders approval information, history, and lets Reporting Head reject only with a valid reason', () => {
+  it('renders approval information, history, and lets Reporting Head reject only with a valid reason', async () => {
     const rejectedTicket = baseTicket({
       status: 'Closed',
       reviewStatus: 'Rejected',
@@ -124,6 +124,7 @@ describe('TicketDetailComponent approval workflow', () => {
         { provide: TicketService, useValue: ticketServiceMock }
       ]
     });
+    await TestBed.compileComponents();
 
     const fixture = TestBed.createComponent(TicketDetailComponent);
     fixture.detectChanges();
@@ -164,7 +165,7 @@ describe('TicketDetailComponent approval workflow', () => {
     expect(host.textContent).toContain('Not assigned (rejected)');
   });
 
-  it('renders chronological activity timeline with actor, action, change details, notes, and filters', () => {
+  it('renders chronological activity timeline with actor, action, change details, notes, and filters', async () => {
     const historyPage = {
       items: [
         {
@@ -235,8 +236,17 @@ describe('TicketDetailComponent approval workflow', () => {
         { provide: TicketService, useValue: ticketServiceMock }
       ]
     });
+    await TestBed.compileComponents();
 
     const fixture = TestBed.createComponent(TicketDetailComponent);
+    fixture.detectChanges();
+
+    const loadHistoryButton = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('button')
+    ).find((button) => button.textContent?.includes('Load activity history'));
+    expect(loadHistoryButton).toBeDefined();
+    loadHistoryButton?.click();
+    await new Promise((resolve) => setTimeout(resolve, 200));
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
