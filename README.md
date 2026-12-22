@@ -175,6 +175,10 @@ npm run test:authz
 
 The latest local Playwright authorization run passed all 25 tests. See [the API test guide](tests/api/README.md) and [authorization matrix](docs/qa/AUTHORIZATION_MATRIX.md) for prerequisites and coverage.
 
+### Playwright browser end-to-end tests
+
+The browser suite covers login/logout, role access, dashboard visibility, ticket submission, priority, details, activity, and validation. It requires a dedicated local SQL Server database named `HelpDeskE2E`, starts Angular automatically, and refuses to run unless the configured database name and API health check are correct. It does not use Docker. Follow the [browser E2E setup and reporting guide](tests/api/e2e/README.md) for commands and evidence archiving.
+
 ## GitHub Actions
 
 The `CI` workflow runs on every branch push and on pull requests targeting `main`. It restores, builds, and tests the .NET solution, then installs dependencies from the frontend lockfile and runs the Angular production build and unit tests. It does not deploy the application.

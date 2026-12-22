@@ -4,6 +4,9 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
+    "test:e2e": "playwright test --config=e2e/playwright.config.js",
+    "test:e2e:headed": "playwright test --config=e2e/playwright.config.js --headed",
+    "report:e2e": "playwright show-report e2e/playwright-report",
     "test:authz": "playwright test specs/authorization.spec.js",
     "test:jwt": "playwright test specs/jwt-security.spec.js",
     "test:headers": "playwright test specs/security-headers.spec.js"
