@@ -28,3 +28,7 @@ The default base URL is `http://localhost:5158`. Override it with `HELPDESK_API_
 The defaults are for the local Development seeder only. Do not point this suite at a shared or production environment with the seeded credentials.
 
 See [the authorization matrix and security test backlog](../../docs/qa/AUTHORIZATION_MATRIX.md) for role expectations and resource-scope cases.
+
+## Browser end-to-end tests
+
+See [the local browser E2E guide](e2e/README.md) for isolated database setup, local execution, HTML reports, traces, and evidence archiving. The browser suite is run separately with `npm run test:e2e` and never targets the ordinary development database.

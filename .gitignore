@@ -35,6 +35,10 @@ frontend/.env*
 tests/api/node_modules/
 tests/api/test-results/
 tests/api/playwright-report/
+tests/api/e2e/test-results/
+tests/api/e2e/playwright-report/
+tests/api/e2e/evidence/
+tests/api/e2e/.env
 
 # OS
 .DS_Store
