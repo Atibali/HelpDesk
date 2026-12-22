@@ -10,7 +10,7 @@
 
 - **Week 1 (Sprint 1 — Milestone M1: Phases 0–2)** is **100% Complete & Signed Off (`PASS`)**. All 9 Sprint 1 requirements (`REQ-S1-001`..`REQ-S1-009`) passed verification, and all 3 build/EF defects discovered during setup and user CRUD (`DEF-BE-01`, `DEF-BE-02`, `DEF-BE-03`) are closed.
 - **Week 2 (Sprint 2 — Phases 3–7)** engineering deliverables are implemented and verified against the latest build (**37/37 backend unit tests** and **21/21 frontend unit tests** passing with **0 failures**). **`DEF-QA-01`** has been resolved via `ITicketNumberGenerator` extraction and `TicketCreationServiceTests` (`3/3`), and commit `dde66ca` UI fixes (`DEF-FE-02..04`) are verified in the triage log.
-- **Pre-Cycle QA Governance Package Completed:** `ENVIRONMENT_READINESS_CHECKLIST.md`, `TEST_DATA_PLAN.md`, `RTM.md`, `DEFECT_TRIAGE_LOG.md`, and `SPRINT_1_TEST_SUMMARY_REPORT.md` are now established under `docs/qa/`.
+- **Pre-Cycle QA Governance Package Completed:** `ENVIRONMENT_READINESS_CHECKLIST.md`, `TEST_DATA_PLAN.md`, `RTM.md`, `DEFECT_TRIAGE_LOG.md`, and `SPRINT_1_TEST_SUMMARY_REPORT.md` are archived under `docs/archive/qa/`.
 - **Week 3 (Phases 11–13; verified `2026-12-12`):** Admin, notification, and integration checks are recorded in the RTM. Latest automated regression passed (**48/48 backend**, **31/31 frontend**); live API role/read/validation checks passed. Responsive overflow found in browser QA was fixed and verified.
 - **Performance status:** k6 load, stress, and soak met configured thresholds; the spike missed p99 (**1.27 s vs <1.00 s**). A soak request reached **10.03 s maximum** despite passing p95/p99. See the [Performance Test Report](PERFORMANCE_TEST_REPORT.md); overall program health remains **AMBER** pending investigation.
 

@@ -26,12 +26,7 @@ test.describe('HTTP Security Headers & CORS Verification', () => {
     expect(res.headers()['x-aspnet-version']).toBeUndefined();
   });
 
-  test('known gap audit: global hardening headers (X-Content-Type-Options, X-Frame-Options, CSP, Referrer-Policy, Server suppression)', async ({ request }) => {
-    test.fail(
-      true,
-      'Known QA finding (see docs/qa/2026-12-17-ZAP-Report-.html): Program.cs does not configure global security response headers or suppress Server: Kestrel.'
-    );
-
+  test('global hardening headers include content, framing, CSP, referrer, and server suppression', async ({ request }) => {
     const adminHeaders = await loginAs(request, 'Admin');
     const res = await request.get('/api/admin/dashboard', { headers: adminHeaders });
     const headers = res.headers();

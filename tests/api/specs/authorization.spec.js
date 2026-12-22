@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { loginAs } from '../helpers/auth.js';
+import { getCsrfHeaders, loginAs } from '../helpers/auth.js';
 
 const roles = ['Employee', 'SupportTeam', 'ReportingHead', 'Admin'];
 
@@ -90,6 +90,7 @@ test.describe('Role-gated mutation policy boundaries', () => {
     test(`anonymous receives 401 on ${route.method} ${route.path}`, async ({ request }) => {
       const response = await request.fetch(route.path, {
         method: route.method,
+        headers: await getCsrfHeaders(request),
         data: route.data
       });
       expect(response.status()).toBe(401);

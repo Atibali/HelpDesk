@@ -39,6 +39,9 @@ for (const [role, landing] of Object.entries({ Employee: '/dashboard', SupportTe
   test(`${role} lands on its dashboard and admin-only navigation is enforced`, async ({ page }) => {
     await login(page, role);
     await expect(page).toHaveURL(new RegExp(`${landing.replaceAll('/', '\\/')}$`));
+    if (role === 'Admin') {
+      await expect(page.getByRole('heading', { name: 'Admin Control & System Overview' })).toBeVisible();
+    }
     await page.goto('/admin-dashboard');
     if (role === 'Admin') await expect(page).toHaveURL(/\/admin-dashboard$/);
     else await expect(page).not.toHaveURL(/\/admin-dashboard$/);
@@ -106,6 +109,27 @@ test('employee creates a ticket with priority and opens its detail and activity 
   await page.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'Confirm Close' }).click();
   await expect(page.getByText('Closed', { exact: true }).first()).toBeVisible();
+
+  await expect(page.locator('.person-chip').filter({ hasText: 'Alex Support' })).toBeVisible();
+  await page.getByRole('button', { name: /Load activity history/i }).click();
+  const timeline = page.locator('.timeline-list');
+  await expect(timeline.locator('li')).toHaveCount(6);
+  for (const action of ['Created', 'Reviewed', 'Assigned', 'Status Changed', 'Resolved', 'Closed']) {
+    await expect(timeline).toContainText(action);
+  }
+
+  await page.goto('/notifications');
+  await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
+  const ticketNotifications = page.locator('.notif-item').filter({ hasText: title });
+  await expect(ticketNotifications).toHaveCount(4);
+  await expect(ticketNotifications).toContainText([
+    'TicketResolved',
+    'StatusChanged',
+    'TicketAssigned',
+    'TicketReviewed'
+  ]);
+  await ticketNotifications.first().getByRole('button', { name: 'Mark Read' }).click();
+  await expect(ticketNotifications.first()).not.toHaveClass(/unread/);
 });
 
 test('ticket creation shows required field validation', async ({ page }) => {

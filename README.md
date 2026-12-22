@@ -173,7 +173,7 @@ npm install
 npm run test:authz
 ```
 
-The latest local Playwright authorization run passed all 25 tests. See [the API test guide](tests/api/README.md) and [authorization matrix](docs/qa/AUTHORIZATION_MATRIX.md) for prerequisites and coverage.
+The final local Playwright API run passed all 136 tests. See the [test closure report](docs/qa/TEST-CLOSURE-REPORT.md), [API test guide](tests/api/README.md), and [authorization matrix](docs/qa/AUTHORIZATION_MATRIX.md) for results and coverage.
 
 ### Playwright browser end-to-end tests
 

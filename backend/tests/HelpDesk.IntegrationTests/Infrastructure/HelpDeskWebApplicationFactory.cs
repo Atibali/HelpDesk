@@ -66,7 +66,11 @@ public sealed class HelpDeskWebApplicationFactory : WebApplicationFactory<Progra
             services.AddDbContext<HelpDeskDbContext>(options =>
             {
                 if (_sqlConnection is null) options.UseInMemoryDatabase(_databaseName);
-                else options.UseSqlServer(_sqlConnection, sql => sql.MigrationsAssembly(typeof(HelpDeskDbContext).Assembly.FullName));
+                else options.UseSqlServer(_sqlConnection, sql =>
+                {
+                    sql.MigrationsAssembly(typeof(HelpDeskDbContext).Assembly.FullName);
+                    sql.EnableRetryOnFailure(maxRetryCount: 3, maxRetryDelay: TimeSpan.FromSeconds(5), errorNumbersToAdd: null);
+                });
             });
 
             services.RemoveAll<ITicketNumberGenerator>();

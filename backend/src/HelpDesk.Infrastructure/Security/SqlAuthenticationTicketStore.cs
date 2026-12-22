@@ -49,32 +49,41 @@ public sealed class SqlAuthenticationTicketStore(
         var now = DateTime.UtcNow;
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<HelpDeskDbContext>();
-        await using var transaction = db.Database.IsRelational()
-            ? await db.Database.BeginTransactionAsync(IsolationLevel.Serializable)
-            : null;
-        var current = await db.AuthenticationSessions.AsNoTracking().SingleOrDefaultAsync(x => x.SessionKeyHash == hash);
-        if (current is null || current.IdleExpiresAtUtc <= now || current.AbsoluteExpiresAtUtc <= now) return;
-
-        ticket.Properties.IssuedUtc ??= new DateTimeOffset(current.CreatedAtUtc, TimeSpan.Zero);
-        var desiredIdleExpiry = ticket.Properties.ExpiresUtc ?? new DateTimeOffset(now.AddMinutes(30), TimeSpan.Zero);
-        ticket.Properties.ExpiresUtc = Min(desiredIdleExpiry, current.AbsoluteExpiresAtUtc);
-        var newIdleExpiry = ticket.Properties.ExpiresUtc.Value.UtcDateTime;
-        var encrypted = _protector.Protect(TicketSerializer.Default.Serialize(ticket));
-
-        // Conditional update prevents concurrent renewals from extending an already expired session.
         if (db.Database.IsRelational())
         {
-            await db.AuthenticationSessions
-                .Where(x => x.SessionKeyHash == hash && x.IdleExpiresAtUtc > now && x.AbsoluteExpiresAtUtc > now)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(x => x.ProtectedTicket, encrypted)
-                    .SetProperty(x => x.IdleExpiresAtUtc, newIdleExpiry));
-            await transaction!.CommitAsync();
+            var strategy = db.Database.CreateExecutionStrategy();
+            await strategy.ExecuteAsync(async () =>
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+                var current = await db.AuthenticationSessions.AsNoTracking().SingleOrDefaultAsync(x => x.SessionKeyHash == hash);
+                if (current is null || current.IdleExpiresAtUtc <= now || current.AbsoluteExpiresAtUtc <= now) return;
+
+                ticket.Properties.IssuedUtc ??= new DateTimeOffset(current.CreatedAtUtc, TimeSpan.Zero);
+                var desiredIdleExpiry = ticket.Properties.ExpiresUtc ?? new DateTimeOffset(now.AddMinutes(30), TimeSpan.Zero);
+                ticket.Properties.ExpiresUtc = Min(desiredIdleExpiry, current.AbsoluteExpiresAtUtc);
+                var newIdleExpiry = ticket.Properties.ExpiresUtc.Value.UtcDateTime;
+                var encrypted = _protector.Protect(TicketSerializer.Default.Serialize(ticket));
+
+                // Conditional update prevents concurrent renewals from extending an already expired session.
+                await db.AuthenticationSessions
+                    .Where(x => x.SessionKeyHash == hash && x.IdleExpiresAtUtc > now && x.AbsoluteExpiresAtUtc > now)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(x => x.ProtectedTicket, encrypted)
+                        .SetProperty(x => x.IdleExpiresAtUtc, newIdleExpiry));
+                await transaction.CommitAsync();
+            });
         }
         else
         {
+            var current = await db.AuthenticationSessions.AsNoTracking().SingleOrDefaultAsync(x => x.SessionKeyHash == hash);
+            if (current is null || current.IdleExpiresAtUtc <= now || current.AbsoluteExpiresAtUtc <= now) return;
+
+            ticket.Properties.IssuedUtc ??= new DateTimeOffset(current.CreatedAtUtc, TimeSpan.Zero);
+            var desiredIdleExpiry = ticket.Properties.ExpiresUtc ?? new DateTimeOffset(now.AddMinutes(30), TimeSpan.Zero);
+            ticket.Properties.ExpiresUtc = Min(desiredIdleExpiry, current.AbsoluteExpiresAtUtc);
+            var encrypted = _protector.Protect(TicketSerializer.Default.Serialize(ticket));
             current.ProtectedTicket = encrypted;
-            current.IdleExpiresAtUtc = newIdleExpiry;
+            current.IdleExpiresAtUtc = ticket.Properties.ExpiresUtc.Value.UtcDateTime;
             db.AuthenticationSessions.Update(current);
             await db.SaveChangesAsync();
         }

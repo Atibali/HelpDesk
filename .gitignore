@@ -40,6 +40,11 @@ tests/api/e2e/playwright-report/
 tests/api/e2e/evidence/
 tests/api/e2e/.env
 
+# Generated local QA run reports, screenshots, traces, and coverage output
+backend/tests/closure-evidence-*/
+frontend/tests/evidence/
+tests/api/evidence/
+
 # OS
 .DS_Store
 Thumbs.db

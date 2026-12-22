@@ -124,13 +124,9 @@ public sealed class SqlServerAuthenticationTicketStoreTests
         var now = DateTimeOffset.UtcNow;
 
         var idleKey = await store.StoreAsync(NewTicket(now, now.AddMinutes(2)));
-        await using (var db = await scope.ServiceProvider.GetRequiredService<HelpDeskDbContext>().Database.BeginTransactionAsync())
-        {
-            var context = scope.ServiceProvider.GetRequiredService<HelpDeskDbContext>();
-            var hash = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(idleKey)));
-            await context.AuthenticationSessions.Where(x => x.SessionKeyHash == hash).ExecuteUpdateAsync(s => s.SetProperty(x => x.IdleExpiresAtUtc, DateTime.UtcNow.AddMinutes(-1)));
-            await db.CommitAsync();
-        }
+        var context = scope.ServiceProvider.GetRequiredService<HelpDeskDbContext>();
+        var hash = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(idleKey)));
+        await context.AuthenticationSessions.Where(x => x.SessionKeyHash == hash).ExecuteUpdateAsync(s => s.SetProperty(x => x.IdleExpiresAtUtc, DateTime.UtcNow.AddMinutes(-1)));
         Assert.Null(await store.RetrieveAsync(idleKey));
 
         var absoluteKey = await store.StoreAsync(NewTicket(now, now.AddMinutes(2)));
