@@ -124,6 +124,45 @@ npx ng test --watch=false
 
 ```
 
+## Docker Setup
+
+Docker is an additional run mode; local development above continues to use your local SQL Server, `dotnet run`, and `npm start`. Install Docker Desktop (or Docker Engine with the Compose plugin), then prepare Compose settings. If you do not already have a `.env`, copy the template. If you already have one, keep it and add the two Docker variables below rather than replacing your local settings:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Set `MSSQL_SA_PASSWORD` to a unique SQL Server password meeting SQL Server's complexity rules and set `JWT_SECRET_KEY` to a unique random value of at least 32 characters. Keep `.env` private; it is ignored by Git. The example values are placeholders and should be replaced.
+
+Build and start all services:
+
+```powershell
+docker compose up --build
+```
+
+Open `http://localhost:8080`. Useful commands:
+
+```powershell
+docker compose ps
+docker compose logs -f
+docker compose down
+```
+
+Compose runs SQL Server 2022, the ASP.NET Core API, and Angular served by Nginx. Nginx forwards same-origin `/api` requests to the API, so browser authentication cookies and antiforgery requests stay same-origin. SQL Server must pass its health check before the API starts. On API startup, `Database__ApplyMigrationsOnStartup=true` applies the existing EF Core migrations through `MigrateAsync`; this updates the database schema using migration history and does not drop, recreate, or reset the database. Development seeding remains idempotent.
+
+Named volumes `sqlserver-data`, `ticket-attachments`, and `data-protection-keys` persist the database files, uploaded attachments, and ASP.NET Core Data Protection keys across container recreation. `docker compose down` preserves them. Do not use `docker compose down -v` if you need to retain that data.
+
+The Compose profile uses the Development environment for local HTTP access and the existing development seed users. Cookie names, `HttpOnly`, `SameSite=Strict`, SQL-backed authentication sessions, and antiforgery validation remain configured by the API. The API uses secure cookies automatically in Production. For a production deployment, terminate HTTPS at a trusted reverse proxy, set `ASPNETCORE_ENVIRONMENT=Production`, configure the required encrypted Data Protection certificate using `DataProtection__CertificatePath` and `DataProtection__CertificatePassword`, and supply the certificate through a protected deployment secret or mount. Do not expose the API or SQL Server ports publicly; only publish the HTTPS Nginx endpoint.
+
+To verify Docker startup and database-backed health:
+
+```powershell
+docker compose ps
+Invoke-RestMethod http://localhost:8080/api/health
+```
+
+For local mode, continue using the Local Setup commands above. Docker uses its own SQL Server volume and does not replace or connect to the local SQL Server unless you explicitly change the Compose connection settings.
+
 ### Playwright API authorization tests
 
 Start the Development API and SQL Server first, then run from the repository root:

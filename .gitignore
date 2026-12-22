@@ -23,6 +23,8 @@ appsettings.Development.json
 # Uploaded runtime files
 backend/src/HelpDesk.Api/Storage/
 Uploads/
+*.pfx
+*.p12
 
 # Node / Angular
 frontend/node_modules/
