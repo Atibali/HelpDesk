@@ -9,10 +9,10 @@
 
 | Team | Total Logged | Closed | Open | Critical | High | Medium | Low |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| **Backend Team** | 13 | 13 | 0 | 0 | 6 | 6 | 1 |
+| **Backend Team** | 14 | 14 | 0 | 0 | 7 | 6 | 1 |
 | **Frontend Team** | 24 | 24 | 0 | 0 | 3 | 19 | 2 |
-| **QA & Test Automation Team** | 2 | 1 | 1 | 0 | 0 | 1 | 1 |
-| **Total** | **39** | **38** | **1** | **0** | **9** | **26** | **4** |
+| **QA & Test Automation Team** | 3 | 3 | 0 | 0 | 1 | 1 | 1 |
+| **Total** | **41** | **41** | **0** | **0** | **11** | **26** | **4** |
 
 ---
 
@@ -33,6 +33,7 @@
 | **DEF-BE-11** | Phase 10 | Medium | P2 | **Closed** | API date/time JSON serialization | **UTC timestamps displayed with a timezone offset.** SQL Server `datetime2` materialization returns `DateTimeKind.Unspecified`, so JSON omitted the UTC marker and browser date formatting treated persisted UTC values as local time. | Added an API `DateTime` JSON converter that treats unspecified values as UTC and normalizes local values to UTC before serialization; verified with a converter regression test and all `46/46` backend tests. |
 | **DEF-BE-12** | Phase 10 | Medium | P2 | **Closed** | `TicketService.GetTicketsAsync`, `ReportingHeadService` | **Resolved tickets displayed the original support assignee, or “Unassigned,” instead of the latest resolver.** The combined assignee/resolver columns preferred `AssignedToName`, hiding the Admin who completed a ticket after it had been assigned to Support. | Added `ResolvedByName` to ticket-list and reporting-dashboard responses; resolved/closed tickets now show the resolver first, while active tickets show the assignee. Ticket detail keeps assignment and resolution identities distinct. Verified for assigned and unassigned Admin-resolved tickets with workflow tests and frontend regression coverage. |
 | **DEF-BE-13** | Post-Phase 14 (2026-12-16) | High | P1 | **Closed** | `TicketService.ReviewTicketAsync` | **Reporting Head rejection left `Ticket.Status = Open` instead of closing the ticket.** `ReviewTicketAsync` updated `ReviewStatus = Rejected` and cleared assignment/queue fields, but left `Status = Open` and `ClosedByUserId`/`ClosedAtUtc` unset, keeping rejected requests in Open status and Open counts. | On `ReviewStatus.Rejected`, transition `Status` to `TicketStatus.Closed`, populate `ClosedByUserId`/`ClosedAtUtc`, and record an `AuditActionType.Closed` audit log alongside `AuditActionType.Reviewed`. Verified via `ReportingHeadServiceTests`. |
+| **DEF-BE-14** | Release Closure (2026-12-22) | High | P1 | **Closed** | `SqlAuthenticationTicketStore.RenewAsync` | **Serializable transaction opened outside EF Core's retrying execution strategy**, causing HTTP 500 during SQL-backed cookie-session renewal when `EnableRetryOnFailure` is active. | Wrapped the transactional operation inside `Database.CreateExecutionStrategy().ExecuteAsync` and aligned SQL integration factory retry configuration. Verified with all 5 SQL ticket-store integration tests and 136/136 Playwright API tests. |
 
 ---
 
@@ -72,4 +73,5 @@
 | Defect ID | Phase | Severity | Priority | Status | Component / Area | Summary & Impact | Resolution / Recommended Action |
 |---|---|---|---|---|---|---|---|
 | **DEF-QA-01** | Phase 3 | Medium | P2 | **Closed** | `TicketService.CreateTicketAsync` (`HelpDesk.Application` / `HelpDesk.Infrastructure`) | **No isolated unit test for ticket creation / ID sequence generation.** `CreateTicketAsync` previously called `sqlDbContext.Database.SqlQueryRaw<int>("SELECT NEXT VALUE FOR dbo.TicketNumberSeq")` directly, failing under the EF InMemory provider in `HelpDesk.UnitTests`. | Extracted `ITicketNumberGenerator` (`SqlTicketNumberGenerator` registered in `DependencyInjection.cs`), refactored `TicketService` to depend on `ITicketNumberGenerator`, and added `TicketCreationServiceTests` (`3/3` passing covering ticket number generation, validation, inactive department checks, and auto-assignment). Full `HelpDesk.UnitTests` passes **`37/37`**. |
-| **DEF-QA-02** | Phases 1–14 | Low | P3 | **Closed** | Angular Component Specs (`frontend/src/app/features/**`) | **Most interactive UI components lacked automated Vitest DOM/component specs.** Screens such as Login, User Management, and Support Dashboard lacked component-level workflow coverage. | Added Vitest DOM/component specs for `LoginComponent` (`3/3`), `SupportDashboardComponent` (`2/2`), and `UserManagementComponent` (`2/2`) covering form validation, trimmed submission, status tab filtering, error banners, and tab switching. Full Vitest suite now passes **`53/53`** across **`23`** spec files. |
+| **DEF-QA-02** | Phases 1–14 | Low | P3 | **Closed** | Angular Component Specs (`frontend/src/app/features/**`) | **Most interactive UI components lacked automated Vitest DOM/component specs.** Screens such as Login, User Management, and Support Dashboard lacked component-level workflow coverage. | Added Vitest DOM/component specs for `LoginComponent`, `SupportDashboardComponent`, `UserManagementComponent`, and `PaginationComponent`. Full Vitest suite passes **`65/65`** across **`24`** spec files. |
+| **DEF-QA-03** | Release Readiness (2026-12-23) | Critical | P1 | **Closed** | `frontend/package-lock.json` (`npm audit`) | **20 npm advisories (including 1 Critical in `cross-spawn` via `@angular/cli` → `@modelcontextprotocol/sdk`)** flagged prior to production release. | Inspected all advisories and confirmed `npm audit --omit=dev` has **0 production vulnerabilities** (`tests/api` also has 0). Ran `npm audit fix` (without `--force`), resolving `cross-spawn` (Critical) and `hono` (Low); remaining 18 dev-only advisories require breaking Angular major updates and are deferred. Verified `65/65` Vitest tests and production `ng build`. |

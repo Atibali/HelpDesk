@@ -71,7 +71,7 @@ Ticket numbers are generated atomically using the SQL Server sequence `dbo.Ticke
 ## Local Setup & Running
 
 ### 1. Environment Configuration
-`.env` and `appsettings.Development.json` are excluded from source control. Copy the provided templates before running locally:
+`.env` and `appsettings.Development.json` are excluded from source control. Copy the provided templates before running locally (see [Environment Variables & Configuration](docs/ENVIRONMENT_VARIABLES.md) for all keys and defaults):
 
 ```powershell
 Copy-Item .env.example .env
@@ -163,6 +163,31 @@ Invoke-RestMethod http://localhost:8080/api/health
 
 For local mode, continue using the Local Setup commands above. Docker uses its own SQL Server volume and does not replace or connect to the local SQL Server unless you explicitly change the Compose connection settings.
 
+---
+
+## Production Deployment
+
+1. **Provision SQL Server & Apply Migrations:**
+   - Ensure the target `HelpDeskDb` database exists and apply EF Core migrations:
+     ```powershell
+     dotnet ef database update --project backend\src\HelpDesk.Infrastructure --startup-project backend\src\HelpDesk.Api
+     ```
+   - Alternatively, set `Database__ApplyMigrationsOnStartup=true` on the API container.
+2. **Configure Production Environment Variables:**
+   - Set `ASPNETCORE_ENVIRONMENT=Production`.
+   - Provide `ConnectionStrings__DefaultConnection`, `Jwt__SecretKey` (at least 32 characters), and `Cors__AllowedOrigins__0` via your secret manager or orchestrator (see [Environment Variables & Configuration](docs/ENVIRONMENT_VARIABLES.md)).
+   - Configure durable mounts for `Storage__AttachmentsRootPath` and `DataProtection__KeyRingPath`.
+   - Provide a PKCS#12 (`.pfx`) encryption certificate via `DataProtection__CertificatePath` and `DataProtection__CertificatePassword` (startup fails outside `Development`/`Testing` if omitted).
+3. **Terminate TLS at a Trusted Reverse Proxy:**
+   - Publish only the HTTPS reverse proxy (e.g., Nginx/ALB/Ingress) forwarding `X-Forwarded-For` and `X-Forwarded-Proto` to the frontend/API; keep SQL Server and internal API ports private.
+   - Outside `Development`, `HelpDesk.Api` enforces `__Host-HelpDesk.Session` / `__Host-HelpDesk.Antiforgery` (`Secure`, `HttpOnly`, `SameSite=Strict`) and HSTS (`365` days).
+4. **Verify Health:**
+   - Confirm `GET /api/health` returns `200 OK`.
+
+---
+
+## Testing
+
 ### Playwright API authorization tests
 
 Start the Development API and SQL Server first, then run from the repository root:
@@ -203,7 +228,12 @@ When running `HelpDesk.Api` in the `Development` environment, `DatabaseSeeder` i
 ## Documentation
 
 - [System Architecture](docs/ARCHITECTURE.md)
+- [Environment Variables & Configuration](docs/ENVIRONMENT_VARIABLES.md)
+- [Technical Handover Documentation](docs/TECHNICAL_HANDOVER.md)
+- [Release Notes (v1.0.0)](docs/RELEASE_NOTES.md)
 - [Git Workflow & Branching Guidelines](docs/GIT_WORKFLOW.md)
+- [Defect Triage Log](docs/qa/DEFECT_TRIAGE_LOG.md)
+- [Test Closure Report](docs/qa/TEST-CLOSURE-REPORT.md)
 - [Phase 14 Regression & Fixes Report](docs/qa/PHASE_14_REGRESSION_REPORT.md)
 - [Phase 13 Integration & QA Report](docs/qa/PHASE_13_INTEGRATION_QA_REPORT.md)
 - [HelpDesk API Performance Test Report](docs/qa/PERFORMANCE_TEST_REPORT.md)
