@@ -160,4 +160,23 @@ public sealed class AuthAndSecurityIntegrationTests : IClassFixture<HelpDeskWebA
         Assert.Equal(HttpStatusCode.Unauthorized, second.StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
     }
+
+    [Fact]
+    public async Task SessionEndpoint_Returns200NullWhenAnonymous_AndUserWhenAuthenticated()
+    {
+        using var anonClient = _factory.CreateSecureClient();
+        var anonResponse = await anonClient.GetAsync("/api/auth/session");
+        Assert.Equal(HttpStatusCode.OK, anonResponse.StatusCode);
+        var anonBody = await anonResponse.Content.ReadFromJsonAsync<ApiResponse<UserProfileDto?>>();
+        Assert.NotNull(anonBody);
+        Assert.True(anonBody.Success);
+        Assert.Null(anonBody.Data);
+
+        using var authClient = await _factory.CreateAuthenticatedClientAsync("employee1@helpdesk.local", "Password123!");
+        var authResponse = await authClient.GetAsync("/api/auth/session");
+        Assert.Equal(HttpStatusCode.OK, authResponse.StatusCode);
+        var authBody = await authResponse.Content.ReadFromJsonAsync<ApiResponse<UserProfileDto?>>();
+        Assert.NotNull(authBody?.Data);
+        Assert.Equal("employee1@helpdesk.local", authBody.Data.Email);
+    }
 }

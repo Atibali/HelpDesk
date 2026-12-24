@@ -23,7 +23,7 @@ export class AuthService {
   private readonly sessionSignal = signal<AuthSession | null>(null);
   private csrfToken: string | null = null;
   private csrfRequest?: Observable<void>;
-  private bootstrapRequest?: Observable<ApiResponse<AuthUser>>;
+  private bootstrapRequest?: Observable<ApiResponse<AuthUser | null>>;
 
   readonly currentUser = computed<AuthUser | null>(() => this.sessionSignal()?.user ?? null);
   readonly isAuthenticated = computed<boolean>(() => this.sessionSignal() !== null);
@@ -43,11 +43,17 @@ export class AuthService {
     );
   }
 
-  fetchCurrentUser(): Observable<ApiResponse<AuthUser>> {
+  fetchCurrentUser(): Observable<ApiResponse<AuthUser | null>> {
     if (this.bootstrapRequest) return this.bootstrapRequest;
     this.bootstrapRequest = this.ensureCsrfToken().pipe(
-      switchMap(() => this.http.get<ApiResponse<AuthUser>>(`${this.authBaseUrl}/me`, { withCredentials: true })),
-      tap((response) => { if (response.success && response.data) this.saveSession({ user: response.data }); }),
+      switchMap(() => this.http.get<ApiResponse<AuthUser | null>>(`${this.authBaseUrl}/session`, { withCredentials: true })),
+      tap((response) => {
+        if (response.success && response.data) {
+          this.saveSession({ user: response.data });
+        } else {
+          this.clearSession();
+        }
+      }),
       catchError((error) => { this.clearSession(); throw error; }),
       finalize(() => { this.bootstrapRequest = undefined; })
     );

@@ -97,4 +97,17 @@ describe('AuthService', () => {
     await firstValueFrom(cache.getOrCreate('dashboard:admin:user-1', 60_000, request));
     expect(request).toHaveBeenCalledTimes(2);
   });
+
+  it('bootstraps anonymous visitors via /auth/session without triggering 401', () => {
+    service.fetchCurrentUser().subscribe();
+
+    httpMock.expectOne(`${environment.apiBaseUrl}/auth/csrf`).flush({ token: 'anon-csrf' });
+    const sessionReq = httpMock.expectOne(`${environment.apiBaseUrl}/auth/session`);
+    expect(sessionReq.request.method).toBe('GET');
+    expect(sessionReq.request.withCredentials).toBe(true);
+    sessionReq.flush({ success: true, message: 'No active session.', data: null });
+
+    expect(service.isAuthenticated()).toBe(false);
+    expect(service.currentUser()).toBeNull();
+  });
 });

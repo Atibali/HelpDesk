@@ -13,7 +13,10 @@ namespace HelpDesk.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public sealed class AuthController(IAuthService authService, IAntiforgery antiforgery) : ControllerBase
+public sealed class AuthController(
+    IAuthService authService,
+    IAntiforgery antiforgery,
+    ISecurityMonitor securityMonitor) : ControllerBase
 {
     [HttpGet("csrf")]
     [AllowAnonymous]
@@ -35,9 +38,20 @@ public sealed class AuthController(IAuthService authService, IAntiforgery antifo
         [FromBody] LoginRequest request,
         CancellationToken cancellationToken)
     {
+        var clientIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var normalizedEmail = request.Email?.Trim().ToLowerInvariant();
         var result = await authService.LoginAsync(request, cancellationToken);
         if (!result.Succeeded || result.Data is null)
         {
+            securityMonitor.RecordEvent(
+                eventType: "AuthLoginFailed",
+                severity: "Warning",
+                clientIp: clientIp,
+                userId: null,
+                userEmail: normalizedEmail,
+                path: HttpContext.Request.Path.Value,
+                detail: result.Message);
+
             return Unauthorized(new ApiResponse<object>(false, result.Message));
         }
 
@@ -54,7 +68,39 @@ public sealed class AuthController(IAuthService authService, IAntiforgery antifo
             new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme)),
             new AuthenticationProperties { IsPersistent = false, AllowRefresh = true });
 
+        securityMonitor.RecordEvent(
+            eventType: "AuthLoginSucceeded",
+            severity: "Information",
+            clientIp: clientIp,
+            userId: profile.Id,
+            userEmail: profile.Email,
+            path: HttpContext.Request.Path.Value,
+            detail: $"User signed in with role {profile.Role}.");
+
         return Ok(new ApiResponse<LoginResponse>(true, result.Message, result.Data));
+    }
+
+    /// <summary>
+    /// Checks whether the caller has an active session without returning 401 when anonymous.
+    /// </summary>
+    [HttpGet("session")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(ApiResponse<UserProfileDto?>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Session(CancellationToken cancellationToken)
+    {
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (User.Identity?.IsAuthenticated != true || !int.TryParse(userIdClaim, out var userId))
+        {
+            return Ok(new ApiResponse<UserProfileDto?>(true, "No active session.", null));
+        }
+
+        var result = await authService.GetCurrentUserAsync(userId, cancellationToken);
+        if (!result.Succeeded || result.Data is null)
+        {
+            return Ok(new ApiResponse<UserProfileDto?>(true, "No active session.", null));
+        }
+
+        return Ok(new ApiResponse<UserProfileDto?>(true, result.Message, result.Data));
     }
 
     /// <summary>
@@ -89,7 +135,22 @@ public sealed class AuthController(IAuthService authService, IAntiforgery antifo
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Logout()
     {
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        int? userId = int.TryParse(userIdClaim, out var parsedId) ? parsedId : null;
+        var email = User.FindFirstValue(ClaimTypes.Email);
+        var clientIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+
+        securityMonitor.RecordEvent(
+            eventType: "AuthLogout",
+            severity: "Information",
+            clientIp: clientIp,
+            userId: userId,
+            userEmail: email,
+            path: HttpContext.Request.Path.Value,
+            detail: "User signed out and session revoked.");
+
         return Ok(new ApiResponse<object>(true, "Logged out successfully."));
     }
 }
