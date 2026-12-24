@@ -56,6 +56,9 @@ public sealed class HelpDeskWebApplicationFactory : WebApplicationFactory<Progra
         builder.UseSetting("Auth:AbsoluteLifetimeHours", "8");
         builder.UseSetting("RateLimiting:LoginPermitLimit", "100");
         builder.UseSetting("RateLimiting:LoginWindowSeconds", "60");
+        builder.UseSetting("RateLimiting:ApiPermitLimit", "10000");
+        builder.UseSetting("RateLimiting:WritePermitLimit", "1000");
+        builder.UseSetting("RateLimiting:UploadPermitLimit", "1000");
 
         builder.ConfigureServices(services =>
         {

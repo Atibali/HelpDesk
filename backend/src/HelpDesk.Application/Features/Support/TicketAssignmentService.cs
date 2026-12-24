@@ -185,17 +185,29 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext, IAppCa
         recentLogsPage = recentLogsPage < 1 ? 1 : recentLogsPage;
         recentLogsPageSize = recentLogsPageSize is >= 1 and <= 100 ? recentLogsPageSize : 10;
 
-        var queuedRows = await dbContext.Tickets
+        var queuedQuery = dbContext.Tickets
             .AsNoTracking()
             .Where(t => t.IsQueuedForAssignment &&
                         t.AssignedToUserId == null &&
                         (t.ReviewStatus == ReviewStatus.Approved || t.ReviewStatus == ReviewStatus.NotRequired) &&
                         t.Status != TicketStatus.Resolved &&
-                        t.Status != TicketStatus.Closed)
+                        t.Status != TicketStatus.Closed);
+
+        var priorityCounts = await queuedQuery
+            .GroupBy(t => t.Priority)
+            .Select(g => new { Priority = g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+
+        var queuedTotalCount = priorityCounts.Sum(x => x.Count);
+        var queuedOffset = (queuedPage - 1) * queuedPageSize;
+
+        var pagedQueuedRows = await queuedQuery
             .OrderByDescending(t => (int)t.Priority)
             .ThenBy(t => t.QueuedAtUtc ?? t.CreatedAtUtc)
             .ThenBy(t => t.CreatedAtUtc)
             .ThenBy(t => t.Id)
+            .Skip(queuedOffset)
+            .Take(queuedPageSize)
             .Select(t => new
             {
                 t.Id,
@@ -203,7 +215,6 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext, IAppCa
                 t.Title,
                 Category = t.Category.ToString(),
                 Priority = t.Priority.ToString(),
-                PriorityValue = t.Priority,
                 DepartmentName = t.Department.Name,
                 CreatedByName = t.CreatedByUser.FullName,
                 QueuedAtUtc = t.QueuedAtUtc ?? t.CreatedAtUtc,
@@ -211,9 +222,9 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext, IAppCa
             })
             .ToListAsync(cancellationToken);
 
-        var queuedTickets = queuedRows
+        var pagedQueuedTickets = pagedQueuedRows
             .Select((t, index) => new QueuedTicketDto(
-                QueuePosition: index + 1,
+                QueuePosition: queuedOffset + index + 1,
                 TicketId: t.Id,
                 TicketNumber: t.TicketNumber,
                 Title: t.Title,
@@ -223,11 +234,6 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext, IAppCa
                 CreatedByName: t.CreatedByName,
                 QueuedAtUtc: t.QueuedAtUtc,
                 CreatedAtUtc: t.CreatedAtUtc))
-            .ToList();
-        var queuedTotalCount = queuedTickets.Count;
-        var pagedQueuedTickets = queuedTickets
-            .Skip((queuedPage - 1) * queuedPageSize)
-            .Take(queuedPageSize)
             .ToList();
 
         var recentLogsTotalCount = 0;
@@ -259,11 +265,11 @@ public sealed class TicketAssignmentService(IHelpDeskDbContext dbContext, IAppCa
 
         var overview = new AssignmentQueueOverviewDto(
             AutoAssignmentEnabled: autoAssignEnabled,
-            QueuedCount: queuedTickets.Count,
-            CriticalQueuedCount: queuedRows.Count(x => x.PriorityValue == TicketPriority.Critical),
-            HighQueuedCount: queuedRows.Count(x => x.PriorityValue == TicketPriority.High),
-            MediumQueuedCount: queuedRows.Count(x => x.PriorityValue == TicketPriority.Medium),
-            LowQueuedCount: queuedRows.Count(x => x.PriorityValue == TicketPriority.Low),
+            QueuedCount: queuedTotalCount,
+            CriticalQueuedCount: priorityCounts.Where(x => x.Priority == TicketPriority.Critical).Sum(x => x.Count),
+            HighQueuedCount: priorityCounts.Where(x => x.Priority == TicketPriority.High).Sum(x => x.Count),
+            MediumQueuedCount: priorityCounts.Where(x => x.Priority == TicketPriority.Medium).Sum(x => x.Count),
+            LowQueuedCount: priorityCounts.Where(x => x.Priority == TicketPriority.Low).Sum(x => x.Count),
             QueuedTickets: pagedQueuedTickets,
             RecentAssignmentLogs: recentLogs,
             QueuedPage: queuedPage,

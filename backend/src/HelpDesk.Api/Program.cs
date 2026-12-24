@@ -1,9 +1,13 @@
-using System.Text.Json.Serialization;
+using System.Security.Claims;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using HelpDesk.Api.Authorization;
 using HelpDesk.Api.Json;
 using HelpDesk.Api.Middleware;
+using HelpDesk.Application.Common.Interfaces;
+using HelpDesk.Application.Common.Models;
 using HelpDesk.Domain.Enums;
 using HelpDesk.Infrastructure;
 using HelpDesk.Infrastructure.Persistence;
@@ -15,6 +19,28 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
+
+if ((!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+    || builder.Configuration.GetValue<bool>("Logging:UseJsonConsole"))
+{
+    builder.Logging.ClearProviders();
+    builder.Logging.AddJsonConsole(options =>
+    {
+        options.IncludeScopes = true;
+        options.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ";
+        options.UseUtcTimestamp = true;
+    });
+}
+else if (builder.Environment.IsDevelopment())
+{
+    builder.Logging.ClearProviders();
+    builder.Logging.AddSimpleConsole(options =>
+    {
+        options.IncludeScopes = true;
+        options.SingleLine = true;
+        options.TimestampFormat = "HH:mm:ss ";
+    });
+}
 
 builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 
@@ -107,10 +133,73 @@ builder.Services.AddCors(options =>
 
 var loginPermitLimit = builder.Configuration.GetValue<int?>("RateLimiting:LoginPermitLimit") ?? 10;
 var loginWindowSeconds = builder.Configuration.GetValue<int?>("RateLimiting:LoginWindowSeconds") ?? 60;
+var apiPermitLimit = builder.Configuration.GetValue<int?>("RateLimiting:ApiPermitLimit") ?? 120;
+var apiWindowSeconds = builder.Configuration.GetValue<int?>("RateLimiting:ApiWindowSeconds") ?? 60;
+var writePermitLimit = builder.Configuration.GetValue<int?>("RateLimiting:WritePermitLimit") ?? 30;
+var writeWindowSeconds = builder.Configuration.GetValue<int?>("RateLimiting:WriteWindowSeconds") ?? 60;
+var uploadPermitLimit = builder.Configuration.GetValue<int?>("RateLimiting:UploadPermitLimit") ?? 10;
+var uploadWindowSeconds = builder.Configuration.GetValue<int?>("RateLimiting:UploadWindowSeconds") ?? 60;
+
+static string ResolveRateLimitPartitionKey(HttpContext context)
+{
+    var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!string.IsNullOrWhiteSpace(userId))
+    {
+        return $"user:{userId}";
+    }
+
+    return $"ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+}
 
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+    {
+        if (httpContext.Request.Path.StartsWithSegments("/api/health", StringComparison.OrdinalIgnoreCase))
+        {
+            return RateLimitPartition.GetNoLimiter("health");
+        }
+
+        return RateLimitPartition.GetSlidingWindowLimiter(
+            partitionKey: ResolveRateLimitPartitionKey(httpContext),
+            factory: _ => new SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = apiPermitLimit,
+                Window = TimeSpan.FromSeconds(apiWindowSeconds),
+                SegmentsPerWindow = 4,
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            });
+    });
+
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+        {
+            context.HttpContext.Response.Headers.RetryAfter = Math.Ceiling(retryAfter.TotalSeconds).ToString();
+        }
+
+        var securityMonitor = context.HttpContext.RequestServices.GetService<ISecurityMonitor>();
+        var clientIp = context.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var userIdClaim = context.HttpContext.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        int? userId = int.TryParse(userIdClaim, out var parsedId) ? parsedId : null;
+        var path = context.HttpContext.Request.Path.Value;
+
+        securityMonitor?.RecordEvent(
+            eventType: "RateLimitExceeded",
+            severity: "Warning",
+            clientIp: clientIp,
+            userId: userId,
+            userEmail: context.HttpContext.User.FindFirstValue(ClaimTypes.Email),
+            path: path,
+            detail: $"Rate limit exceeded on {context.HttpContext.Request.Method} {path}.");
+
+        context.HttpContext.Response.ContentType = "application/json";
+        var payload = new ApiResponse<object>(false, "Too many requests. Please try again later.");
+        await context.HttpContext.Response.WriteAsync(JsonSerializer.Serialize(payload), cancellationToken);
+    };
+
     options.AddPolicy("login", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -118,6 +207,28 @@ builder.Services.AddRateLimiter(options =>
             {
                 PermitLimit = loginPermitLimit,
                 Window = TimeSpan.FromSeconds(loginWindowSeconds),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            }));
+
+    options.AddPolicy("write", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: ResolveRateLimitPartitionKey(httpContext),
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = writePermitLimit,
+                Window = TimeSpan.FromSeconds(writeWindowSeconds),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            }));
+
+    options.AddPolicy("upload", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: ResolveRateLimitPartitionKey(httpContext),
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = uploadPermitLimit,
+                Window = TimeSpan.FromSeconds(uploadWindowSeconds),
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                 QueueLimit = 0
             }));
@@ -165,6 +276,7 @@ if (builder.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
 }
 
 app.UseMiddleware<SecurityHeadersMiddleware>();
+app.UseMiddleware<RequestLoggingMiddleware>();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 if (app.Environment.IsDevelopment() && !builder.Configuration.GetValue<bool>("Testing:SkipDevelopmentSeed"))
@@ -186,6 +298,7 @@ app.UseHttpsRedirection();
 app.UseCors("FrontendPolicy");
 app.UseRateLimiter();
 app.UseAuthentication();
+app.UseMiddleware<SecurityMonitoringMiddleware>();
 app.UseMiddleware<AntiforgeryMiddleware>();
 app.UseAuthorization();
 app.MapControllers();

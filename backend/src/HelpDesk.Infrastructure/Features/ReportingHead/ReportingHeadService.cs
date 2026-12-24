@@ -98,11 +98,48 @@ public sealed class ReportingHeadService(IHelpDeskDbContext dbContext, IAppCache
         if (error is not null)
             return ServiceResult<PagedResult<ReportingHeadTicketDto>>.Fail(error.Message, error.ErrorType);
 
-        var tickets = await LoadDepartmentTicketsAsync(department!, actor!, cancellationToken, reviewStatus, status, search);
         page = page < 1 ? 1 : page;
         pageSize = pageSize is >= 1 and <= 100 ? pageSize : 10;
-        var totalCount = tickets.Count;
-        var items = tickets.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+
+        var query = BuildDepartmentTicketsQuery(department!.Id, reviewStatus, status, search);
+        var totalCount = await query.CountAsync(cancellationToken);
+        var totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)pageSize);
+        page = totalPages == 0 ? 1 : Math.Min(page, totalPages);
+
+        var rows = await query
+            .OrderBy(t => t.ReviewStatus == ReviewStatus.Pending && t.Status == TicketStatus.Open ? 0 : 1)
+            .ThenBy(t => t.Status == TicketStatus.Closed || t.ReviewStatus == ReviewStatus.Rejected ? 1 : 0)
+            .ThenByDescending(t => t.Priority)
+            .ThenByDescending(t => t.UpdatedAtUtc ?? t.CreatedAtUtc)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(t => new DepartmentTicketRow(
+                t.Id,
+                t.TicketNumber,
+                t.Title,
+                t.Category,
+                t.Priority,
+                t.Status,
+                t.ReviewStatus,
+                t.CreatedByUserId,
+                t.CreatedByUser.FullName,
+                t.AssignedToUser != null ? t.AssignedToUser.FullName : null,
+                t.ResolvedByUser != null ? t.ResolvedByUser.FullName : null,
+                t.Attachments.Count,
+                t.Comments.Count,
+                t.CreatedAtUtc,
+                t.UpdatedAtUtc,
+                t.ReviewedByUserId,
+                t.ReviewedByUser != null ? t.ReviewedByUser.FullName : null,
+                t.ReviewedAtUtc,
+                t.ReviewRemarks,
+                t.IsQueuedForAssignment,
+                t.AssignedToUserId,
+                t.AssignedToUser != null && t.AssignedToUser.Department != null ? t.AssignedToUser.Department.Name : null,
+                t.AssignedToUser != null ? t.AssignedToUser.DepartmentId : null))
+            .ToListAsync(cancellationToken);
+
+        var items = MapDepartmentTicketRows(rows, department, actor!);
         return ServiceResult<PagedResult<ReportingHeadTicketDto>>.Ok(
             new PagedResult<ReportingHeadTicketDto>(items, totalCount, page, pageSize));
     }
@@ -190,17 +227,15 @@ public sealed class ReportingHeadService(IHelpDeskDbContext dbContext, IAppCache
         return (actor, department, null);
     }
 
-    private async Task<IReadOnlyList<ReportingHeadTicketDto>> LoadDepartmentTicketsAsync(
-        Department department,
-        User actor,
-        CancellationToken cancellationToken,
+    private IQueryable<Ticket> BuildDepartmentTicketsQuery(
+        int departmentId,
         ReviewStatus? reviewStatus = null,
         TicketStatus? status = null,
         string? search = null)
     {
         var query = dbContext.Tickets
             .AsNoTracking()
-            .Where(t => t.DepartmentId == department.Id);
+            .Where(t => t.DepartmentId == departmentId);
 
         if (reviewStatus.HasValue)
             query = query.Where(t => t.ReviewStatus == reviewStatus.Value);
@@ -217,9 +252,23 @@ public sealed class ReportingHeadService(IHelpDeskDbContext dbContext, IAppCache
                 t.CreatedByUser.FullName.ToLower().Contains(term));
         }
 
-        var rows = await query
-            .Select(t => new
-            {
+        return query;
+    }
+
+    private async Task<IReadOnlyList<ReportingHeadTicketDto>> LoadDepartmentTicketsAsync(
+        Department department,
+        User actor,
+        CancellationToken cancellationToken,
+        ReviewStatus? reviewStatus = null,
+        TicketStatus? status = null,
+        string? search = null)
+    {
+        var rows = await BuildDepartmentTicketsQuery(department.Id, reviewStatus, status, search)
+            .OrderBy(t => t.ReviewStatus == ReviewStatus.Pending && t.Status == TicketStatus.Open ? 0 : 1)
+            .ThenBy(t => t.Status == TicketStatus.Closed || t.ReviewStatus == ReviewStatus.Rejected ? 1 : 0)
+            .ThenByDescending(t => t.Priority)
+            .ThenByDescending(t => t.UpdatedAtUtc ?? t.CreatedAtUtc)
+            .Select(t => new DepartmentTicketRow(
                 t.Id,
                 t.TicketNumber,
                 t.Title,
@@ -228,24 +277,31 @@ public sealed class ReportingHeadService(IHelpDeskDbContext dbContext, IAppCache
                 t.Status,
                 t.ReviewStatus,
                 t.CreatedByUserId,
-                CreatedByName = t.CreatedByUser.FullName,
-                AssignedToName = t.AssignedToUser != null ? t.AssignedToUser.FullName : null,
-                ResolvedByName = t.ResolvedByUser != null ? t.ResolvedByUser.FullName : null,
-                AttachmentCount = t.Attachments.Count,
-                CommentCount = t.Comments.Count,
+                t.CreatedByUser.FullName,
+                t.AssignedToUser != null ? t.AssignedToUser.FullName : null,
+                t.ResolvedByUser != null ? t.ResolvedByUser.FullName : null,
+                t.Attachments.Count,
+                t.Comments.Count,
                 t.CreatedAtUtc,
                 t.UpdatedAtUtc,
                 t.ReviewedByUserId,
-                ReviewedByName = t.ReviewedByUser != null ? t.ReviewedByUser.FullName : null,
+                t.ReviewedByUser != null ? t.ReviewedByUser.FullName : null,
                 t.ReviewedAtUtc,
                 t.ReviewRemarks,
                 t.IsQueuedForAssignment,
                 t.AssignedToUserId,
-                AssignedToDepartmentName = t.AssignedToUser != null && t.AssignedToUser.Department != null ? t.AssignedToUser.Department.Name : null,
-                AssignedToDepartmentId = t.AssignedToUser != null ? t.AssignedToUser.DepartmentId : null
-            })
+                t.AssignedToUser != null && t.AssignedToUser.Department != null ? t.AssignedToUser.Department.Name : null,
+                t.AssignedToUser != null ? t.AssignedToUser.DepartmentId : null))
             .ToListAsync(cancellationToken);
 
+        return MapDepartmentTicketRows(rows, department, actor);
+    }
+
+    private static IReadOnlyList<ReportingHeadTicketDto> MapDepartmentTicketRows(
+        IEnumerable<DepartmentTicketRow> rows,
+        Department department,
+        User actor)
+    {
         var isAssignedHead = actor.RoleId == (int)UserRole.ReportingHead &&
                              department.ReportingHeadId == actor.Id;
         var hasActiveHead = department.ReportingHead is not null &&
@@ -253,10 +309,6 @@ public sealed class ReportingHeadService(IHelpDeskDbContext dbContext, IAppCache
                             department.ReportingHead.RoleId == (int)UserRole.ReportingHead;
 
         return rows
-            .OrderBy(t => t.ReviewStatus == ReviewStatus.Pending && t.Status == TicketStatus.Open ? 0 : 1)
-            .ThenBy(t => t.Status == TicketStatus.Closed || t.ReviewStatus == ReviewStatus.Rejected ? 1 : 0)
-            .ThenByDescending(t => t.Priority)
-            .ThenByDescending(t => t.UpdatedAtUtc ?? t.CreatedAtUtc)
             .Select(t => new ReportingHeadTicketDto(
                 Id: t.Id,
                 TicketNumber: t.TicketNumber,
@@ -289,4 +341,29 @@ public sealed class ReportingHeadService(IHelpDeskDbContext dbContext, IAppCache
                 IsCrossDepartmentAssigned: t.AssignedToUserId.HasValue && t.AssignedToDepartmentId.HasValue && t.AssignedToDepartmentId.Value != department.Id))
             .ToList();
     }
+
+    private sealed record DepartmentTicketRow(
+        int Id,
+        string TicketNumber,
+        string Title,
+        TicketCategory Category,
+        TicketPriority Priority,
+        TicketStatus Status,
+        ReviewStatus ReviewStatus,
+        int CreatedByUserId,
+        string CreatedByName,
+        string? AssignedToName,
+        string? ResolvedByName,
+        int AttachmentCount,
+        int CommentCount,
+        DateTime CreatedAtUtc,
+        DateTime? UpdatedAtUtc,
+        int? ReviewedByUserId,
+        string? ReviewedByName,
+        DateTime? ReviewedAtUtc,
+        string? ReviewRemarks,
+        bool IsQueuedForAssignment,
+        int? AssignedToUserId,
+        string? AssignedToDepartmentName,
+        int? AssignedToDepartmentId);
 }

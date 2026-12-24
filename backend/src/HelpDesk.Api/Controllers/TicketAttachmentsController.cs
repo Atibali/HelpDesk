@@ -3,6 +3,7 @@ using HelpDesk.Application.Common.Models;
 using HelpDesk.Application.Features.Tickets;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace HelpDesk.Api.Controllers;
 
@@ -22,6 +23,7 @@ public sealed class TicketAttachmentsController(ITicketAttachmentService attachm
     }
 
     [HttpPost]
+    [EnableRateLimiting("upload")]
     [RequestSizeLimit(55 * 1024 * 1024)]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<TicketAttachmentDto>>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]

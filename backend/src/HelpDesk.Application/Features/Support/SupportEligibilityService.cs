@@ -91,19 +91,19 @@ public sealed class SupportEligibilityService(
         var assignedQuery = dbContext.Tickets
             .AsNoTracking()
             .Where(t => t.AssignedToUserId == userId);
-        var statusCounts = await assignedQuery
-            .GroupBy(t => t.Status)
-            .Select(g => new { Status = g.Key, Count = g.Count() })
+        var statusPriorityCounts = await assignedQuery
+            .GroupBy(t => new { t.Status, t.Priority })
+            .Select(g => new { g.Key.Status, g.Key.Priority, Count = g.Count() })
             .ToListAsync(cancellationToken);
-        var activeCount = statusCounts
+        var activeCount = statusPriorityCounts
             .Where(g => ActiveWorkloadStatuses.Contains(g.Status))
             .Sum(g => g.Count);
-        var criticalActiveCount = await assignedQuery
-            .Where(t => ActiveWorkloadStatuses.Contains(t.Status) && t.Priority == TicketPriority.Critical)
-            .CountAsync(cancellationToken);
-        var highActiveCount = await assignedQuery
-            .Where(t => ActiveWorkloadStatuses.Contains(t.Status) && t.Priority == TicketPriority.High)
-            .CountAsync(cancellationToken);
+        var criticalActiveCount = statusPriorityCounts
+            .Where(g => ActiveWorkloadStatuses.Contains(g.Status) && g.Priority == TicketPriority.Critical)
+            .Sum(g => g.Count);
+        var highActiveCount = statusPriorityCounts
+            .Where(g => ActiveWorkloadStatuses.Contains(g.Status) && g.Priority == TicketPriority.High)
+            .Sum(g => g.Count);
 
         var utilization = profile.MaxActiveTickets > 0
             ? Math.Round((double)activeCount / profile.MaxActiveTickets * 100, 1)
@@ -193,7 +193,7 @@ public sealed class SupportEligibilityService(
         return ServiceResult<SupportDashboardDto>.Ok(new SupportDashboardDto(profile, workload, pagedTickets));
 
         int CountStatus(TicketStatus ticketStatus) =>
-            statusCounts.FirstOrDefault(g => g.Status == ticketStatus)?.Count ?? 0;
+            statusPriorityCounts.Where(g => g.Status == ticketStatus).Sum(g => g.Count);
     }
 
     public async Task<ServiceResult<IReadOnlyList<SupportAssignedTicketDto>>> GetMyAssignedTicketsAsync(

@@ -23,15 +23,24 @@ public sealed partial class AdminService(
 
     private async Task<ServiceResult<AdminDashboardDto>> LoadDashboardAsync(CancellationToken cancellationToken)
     {
-        var tickets = await dbContext.Tickets
+        var ticketAggregates = await dbContext.Tickets
             .AsNoTracking()
-            .Select(t => new
+            .GroupBy(t => new
             {
                 t.DepartmentId,
                 t.Status,
                 t.Priority,
                 t.ReviewStatus,
                 t.IsQueuedForAssignment
+            })
+            .Select(g => new
+            {
+                g.Key.DepartmentId,
+                g.Key.Status,
+                g.Key.Priority,
+                g.Key.ReviewStatus,
+                g.Key.IsQueuedForAssignment,
+                Count = g.Count()
             })
             .ToListAsync(cancellationToken);
 
@@ -49,51 +58,52 @@ public sealed partial class AdminService(
             .ToHashSet();
 
         var ticketStats = new AdminTicketStatsDto(
-            TotalTickets: tickets.Count,
-            OpenCount: tickets.Count(t => t.Status == TicketStatus.Open),
-            AssignedCount: tickets.Count(t => t.Status == TicketStatus.Assigned),
-            InProgressCount: tickets.Count(t => t.Status == TicketStatus.InProgress),
-            ResolvedCount: tickets.Count(t => t.Status == TicketStatus.Resolved),
-            ClosedCount: tickets.Count(t => t.Status == TicketStatus.Closed),
-            ReopenedCount: tickets.Count(t => t.Status == TicketStatus.Reopened),
-            QueuedCount: tickets.Count(t => t.IsQueuedForAssignment && t.Status != TicketStatus.Closed),
-            PendingReviewCount: tickets.Count(t => t.ReviewStatus == ReviewStatus.Pending && t.Status == TicketStatus.Open),
-            ApprovedCount: tickets.Count(t => t.ReviewStatus == ReviewStatus.Approved),
-            RejectedCount: tickets.Count(t => t.ReviewStatus == ReviewStatus.Rejected),
-            CriticalActiveCount: tickets.Count(t => t.Priority == TicketPriority.Critical && t.ReviewStatus != ReviewStatus.Rejected && t.Status is not (TicketStatus.Resolved or TicketStatus.Closed)),
-            HighActiveCount: tickets.Count(t => t.Priority == TicketPriority.High && t.ReviewStatus != ReviewStatus.Rejected && t.Status is not (TicketStatus.Resolved or TicketStatus.Closed)),
-            UnassignedHeadPendingCount: tickets.Count(t =>
+            TotalTickets: ticketAggregates.Sum(t => t.Count),
+            OpenCount: ticketAggregates.Where(t => t.Status == TicketStatus.Open).Sum(t => t.Count),
+            AssignedCount: ticketAggregates.Where(t => t.Status == TicketStatus.Assigned).Sum(t => t.Count),
+            InProgressCount: ticketAggregates.Where(t => t.Status == TicketStatus.InProgress).Sum(t => t.Count),
+            ResolvedCount: ticketAggregates.Where(t => t.Status == TicketStatus.Resolved).Sum(t => t.Count),
+            ClosedCount: ticketAggregates.Where(t => t.Status == TicketStatus.Closed).Sum(t => t.Count),
+            ReopenedCount: ticketAggregates.Where(t => t.Status == TicketStatus.Reopened).Sum(t => t.Count),
+            QueuedCount: ticketAggregates.Where(t => t.IsQueuedForAssignment && t.Status != TicketStatus.Closed).Sum(t => t.Count),
+            PendingReviewCount: ticketAggregates.Where(t => t.ReviewStatus == ReviewStatus.Pending && t.Status == TicketStatus.Open).Sum(t => t.Count),
+            ApprovedCount: ticketAggregates.Where(t => t.ReviewStatus == ReviewStatus.Approved).Sum(t => t.Count),
+            RejectedCount: ticketAggregates.Where(t => t.ReviewStatus == ReviewStatus.Rejected).Sum(t => t.Count),
+            CriticalActiveCount: ticketAggregates.Where(t => t.Priority == TicketPriority.Critical && t.ReviewStatus != ReviewStatus.Rejected && t.Status is not (TicketStatus.Resolved or TicketStatus.Closed)).Sum(t => t.Count),
+            HighActiveCount: ticketAggregates.Where(t => t.Priority == TicketPriority.High && t.ReviewStatus != ReviewStatus.Rejected && t.Status is not (TicketStatus.Resolved or TicketStatus.Closed)).Sum(t => t.Count),
+            UnassignedHeadPendingCount: ticketAggregates.Where(t =>
                 t.ReviewStatus == ReviewStatus.Pending &&
                 t.Status == TicketStatus.Open &&
-                !activeHeadDeptIds.Contains(t.DepartmentId)));
+                !activeHeadDeptIds.Contains(t.DepartmentId)).Sum(t => t.Count));
 
-        var users = await dbContext.Users
+        var userAggregates = await dbContext.Users
             .AsNoTracking()
-            .Select(u => new { u.IsActive, u.RoleId, u.DepartmentId })
+            .GroupBy(u => new { u.DepartmentId, u.RoleId, u.IsActive })
+            .Select(g => new { g.Key.DepartmentId, g.Key.RoleId, g.Key.IsActive, Count = g.Count() })
             .ToListAsync(cancellationToken);
 
         var userStats = new AdminUserStatsDto(
-            TotalUsers: users.Count,
-            ActiveUsers: users.Count(u => u.IsActive),
-            EmployeeCount: users.Count(u => u.RoleId == (int)UserRole.Employee),
-            SupportTeamCount: users.Count(u => u.RoleId == (int)UserRole.SupportTeam),
-            ReportingHeadCount: users.Count(u => u.RoleId == (int)UserRole.ReportingHead),
-            AdminCount: users.Count(u => u.RoleId == (int)UserRole.Admin),
+            TotalUsers: userAggregates.Sum(u => u.Count),
+            ActiveUsers: userAggregates.Where(u => u.IsActive).Sum(u => u.Count),
+            EmployeeCount: userAggregates.Where(u => u.RoleId == (int)UserRole.Employee).Sum(u => u.Count),
+            SupportTeamCount: userAggregates.Where(u => u.RoleId == (int)UserRole.SupportTeam).Sum(u => u.Count),
+            ReportingHeadCount: userAggregates.Where(u => u.RoleId == (int)UserRole.ReportingHead).Sum(u => u.Count),
+            AdminCount: userAggregates.Where(u => u.RoleId == (int)UserRole.Admin).Sum(u => u.Count),
             ActiveDepartments: departments.Count(d => d.IsActive));
 
         var deptSummaries = departments.Select(d =>
         {
-            var deptTickets = tickets.Where(t => t.DepartmentId == d.Id).ToList();
+            var deptTickets = ticketAggregates.Where(t => t.DepartmentId == d.Id).ToList();
             return new DepartmentTicketSummaryDto(
                 DepartmentId: d.Id,
                 DepartmentCode: d.Code,
                 DepartmentName: d.Name,
                 ReportingHeadName: d.ReportingHead?.FullName,
-                MemberCount: users.Count(u => u.DepartmentId == d.Id && u.IsActive),
-                TotalTickets: deptTickets.Count,
-                ActiveTickets: deptTickets.Count(t => t.ReviewStatus != ReviewStatus.Rejected && t.Status is not (TicketStatus.Resolved or TicketStatus.Closed)),
-                PendingReviewTickets: deptTickets.Count(t => t.ReviewStatus == ReviewStatus.Pending && t.Status == TicketStatus.Open),
-                ClosedTickets: deptTickets.Count(t => t.Status == TicketStatus.Closed),
+                MemberCount: userAggregates.Where(u => u.DepartmentId == d.Id && u.IsActive).Sum(u => u.Count),
+                TotalTickets: deptTickets.Sum(t => t.Count),
+                ActiveTickets: deptTickets.Where(t => t.ReviewStatus != ReviewStatus.Rejected && t.Status is not (TicketStatus.Resolved or TicketStatus.Closed)).Sum(t => t.Count),
+                PendingReviewTickets: deptTickets.Where(t => t.ReviewStatus == ReviewStatus.Pending && t.Status == TicketStatus.Open).Sum(t => t.Count),
+                ClosedTickets: deptTickets.Where(t => t.Status == TicketStatus.Closed).Sum(t => t.Count),
                 HasActiveReportingHead: activeHeadDeptIds.Contains(d.Id));
         }).ToList();
 

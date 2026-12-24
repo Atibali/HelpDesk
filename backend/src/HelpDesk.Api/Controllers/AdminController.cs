@@ -1,5 +1,6 @@
 using HelpDesk.Api.Authorization;
 using HelpDesk.Api.Extensions;
+using HelpDesk.Application.Common.Interfaces;
 using HelpDesk.Application.Common.Models;
 using HelpDesk.Application.Features.Admin;
 using Microsoft.AspNetCore.Authorization;
@@ -10,7 +11,9 @@ namespace HelpDesk.Api.Controllers;
 [ApiController]
 [Route("api/admin")]
 [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
-public sealed class AdminController(IAdminService adminService) : ControllerBase
+public sealed class AdminController(
+    IAdminService adminService,
+    ISecurityMonitor securityMonitor) : ControllerBase
 {
     [HttpGet("dashboard")]
     [ProducesResponseType(typeof(ApiResponse<AdminDashboardDto>), StatusCodes.Status200OK)]
@@ -18,6 +21,22 @@ public sealed class AdminController(IAdminService adminService) : ControllerBase
     {
         var result = await adminService.GetDashboardAsync(cancellationToken);
         return this.ToActionResult(result);
+    }
+
+    [HttpGet("security-events")]
+    [ProducesResponseType(typeof(ApiResponse<SecurityMonitoringSummaryDto>), StatusCodes.Status200OK)]
+    public IActionResult GetSecurityEvents(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 15,
+        [FromQuery] string? eventType = null,
+        [FromQuery] string? severity = null,
+        [FromQuery] string? search = null,
+        [FromQuery] int? maxEvents = null)
+    {
+        var effectivePage = maxEvents.HasValue ? 1 : page;
+        var effectivePageSize = maxEvents ?? pageSize;
+        var summary = securityMonitor.GetSummary(effectivePage, effectivePageSize, eventType, severity, search);
+        return Ok(new ApiResponse<SecurityMonitoringSummaryDto>(true, "Security telemetry retrieved.", summary));
     }
 
     [HttpGet("settings")]

@@ -17,10 +17,13 @@ namespace HelpDesk.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+
+            modelBuilder.HasSequence<int>("TicketNumberSeq", "dbo")
+                .StartsAt(1001L);
 
             modelBuilder.Entity("HelpDesk.Domain.Entities.AuthenticationSession", b =>
                 {
@@ -44,9 +47,8 @@ namespace HelpDesk.Infrastructure.Persistence.Migrations
 
                     b.Property<byte[]>("Version")
                         .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
                         .IsRequired()
-                        .IsRowVersion()
+                        .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
                     b.HasKey("SessionKeyHash");
@@ -55,11 +57,8 @@ namespace HelpDesk.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("IdleExpiresAtUtc");
 
-                    b.ToTable("AuthenticationSessions");
+                    b.ToTable("AuthenticationSessions", (string)null);
                 });
-
-            modelBuilder.HasSequence<int>("TicketNumberSeq", "dbo")
-                .StartsAt(1001L);
 
             modelBuilder.Entity("HelpDesk.Domain.Entities.Department", b =>
                 {

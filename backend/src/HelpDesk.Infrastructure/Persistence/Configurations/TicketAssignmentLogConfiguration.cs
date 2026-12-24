@@ -23,6 +23,7 @@ public sealed class TicketAssignmentLogConfiguration : IEntityTypeConfiguration<
             .HasDefaultValueSql("GETUTCDATE()");
 
         builder.HasIndex(l => new { l.TicketId, l.CreatedAtUtc });
+        builder.HasIndex(l => l.CreatedAtUtc);
 
         builder.HasOne(l => l.Ticket)
             .WithMany(t => t.AssignmentLogs)

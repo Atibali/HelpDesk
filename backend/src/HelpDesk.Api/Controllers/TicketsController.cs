@@ -4,6 +4,7 @@ using HelpDesk.Application.Common.Models;
 using HelpDesk.Application.Features.Tickets;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace HelpDesk.Api.Controllers;
 
@@ -47,6 +48,7 @@ public sealed class TicketsController(ITicketService ticketService) : Controller
     }
 
     [HttpPost]
+    [EnableRateLimiting("write")]
     [ProducesResponseType(typeof(ApiResponse<CreateTicketResponse>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
@@ -144,6 +146,7 @@ public sealed class TicketsController(ITicketService ticketService) : Controller
     }
 
     [HttpPost("{id:int}/comments")]
+    [EnableRateLimiting("write")]
     [ProducesResponseType(typeof(ApiResponse<TicketCommentDto>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
