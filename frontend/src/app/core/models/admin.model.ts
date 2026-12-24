@@ -70,3 +70,37 @@ export interface AdminDashboard {
   supportMembers: SupportMemberStatus[];
   settings: SystemConfig;
 }
+
+export interface SecurityEventRecord {
+  timestampUtc: string;
+  eventType: string;
+  severity: string;
+  clientIp: string | null;
+  userId: number | null;
+  userEmail: string | null;
+  path: string | null;
+  detail: string;
+}
+
+export interface SecurityMonitoringSummary {
+  totalFailedLogins: number;
+  totalSuccessfulLogins: number;
+  totalRateLimitRejections: number;
+  totalCsrfFailures: number;
+  totalUnauthorizedAttempts: number;
+  totalForbiddenAttempts: number;
+  activeBruteForceAlerts: number;
+  flaggedClientIps: string[];
+  recentEvents: SecurityEventRecord[];
+  page: number;
+  pageSize: number;
+  totalEventCount: number;
+}
+
+export interface SecurityEventsQuery {
+  page?: number;
+  pageSize?: number;
+  eventType?: string;
+  severity?: string;
+  search?: string;
+}

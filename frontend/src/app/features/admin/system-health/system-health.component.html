@@ -1,0 +1,154 @@
+<div class="system-health">
+  <header class="hero-card">
+    <div>
+      <div class="eyebrow">
+        <span class="role-badge">Observability</span>
+        @if (health(); as data) {
+          <span>Environment: {{ data.environment }}</span>
+        }
+      </div>
+      <h1>System Health &amp; Diagnostics Dashboard</h1>
+      <p>Monitor API liveness, readiness probes, database latency, storage health, and process telemetry.</p>
+    </div>
+
+    <div class="hero-actions">
+      <button
+        type="button"
+        class="btn-secondary"
+        [class.btn-active]="autoRefresh()"
+        (click)="toggleAutoRefresh()"
+      >
+        {{ autoRefresh() ? 'Auto-Refresh: ON (15s)' : 'Auto-Refresh: OFF' }}
+      </button>
+      <button type="button" class="btn-secondary" [disabled]="loading()" (click)="loadHealth()">
+        {{ loading() ? 'Checking...' : 'Run Health Check' }}
+      </button>
+    </div>
+  </header>
+
+  @if (errorMessage()) {
+    <section class="state-card state-error">{{ errorMessage() }}</section>
+  }
+
+  @if (loading() && !health()) {
+    <section class="state-card">Running system health diagnostics...</section>
+  } @else if (health(); as data) {
+    <section class="kpi-grid" aria-label="System Health Metrics">
+      <article class="kpi-card" [class.kpi-danger]="data.status === 'Unhealthy'" [class.kpi-warn]="data.status === 'Degraded'">
+        <span class="kpi-label">Overall Status</span>
+        <div class="kpi-badge-row">
+          <app-status-badge [label]="data.status" [tone]="statusTone(data.status)" [showDot]="true" />
+        </div>
+        <span class="kpi-hint">{{ data.service }} · {{ data.timestampUtc | date: 'HH:mm:ss' }} UTC</span>
+      </article>
+
+      <article class="kpi-card" [class.kpi-danger]="data.databaseStatus !== 'Connected'">
+        <span class="kpi-label">Database</span>
+        <span class="kpi-value">{{ data.databaseLatencyMs ?? 0 | number: '1.0-2' }} ms</span>
+        <span class="kpi-hint">{{ data.databaseStatus }} · {{ data.schemaTableCount }} schema table(s)</span>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-label">Process Uptime</span>
+        <span class="kpi-value">{{ formatUptime(data.uptimeSeconds) }}</span>
+        <span class="kpi-hint">
+          Liveness: {{ liveness()?.status ?? 'Unknown' }} · Readiness: {{ readyHealthy() === true ? 'Ready' : readyHealthy() === false ? 'Not Ready' : 'Unknown' }}
+        </span>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-label">Managed Heap</span>
+        <span class="kpi-value">{{ data.memoryAllocatedMb ?? 0 | number: '1.0-2' }} MB</span>
+        <span class="kpi-hint">GC allocated memory</span>
+      </article>
+    </section>
+
+    <section class="panel-card">
+      <div class="panel-head">
+        <h2>Subsystem Health Checks</h2>
+        <span>{{ (data.checks ?? []).length }} check(s)</span>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Component</th>
+              <th>Status</th>
+              <th>Duration (ms)</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            @if (visibleChecks().length === 0) {
+              <tr>
+                <td colspan="4" class="empty-cell">No subsystem checks reported.</td>
+              </tr>
+            } @else {
+              @for (check of visibleChecks(); track check.name) {
+                <tr>
+                  <td class="mono-cell">{{ check.name }}</td>
+                  <td><app-status-badge [label]="check.status" [tone]="statusTone(check.status)" [showDot]="true" size="sm" /></td>
+                  <td class="mono-cell">{{ check.durationMs | number: '1.0-2' }}</td>
+                  <td>{{ check.description || '—' }}</td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <app-pagination
+        [page]="checksPage()"
+        [pageSize]="checksPageSize()"
+        [totalCount]="(data.checks ?? []).length"
+        [pageSizeOptions]="[5, 10, 20]"
+        itemLabel="check(s)"
+        (pageChange)="checksPage.set($event)"
+        (pageSizeChange)="checksPageSize.set($event); checksPage.set(1)"
+      />
+    </section>
+
+    <section class="panel-card">
+      <div class="panel-head">
+        <h2>Recent Poll History</h2>
+        <span>{{ history().length }} snapshot(s)</span>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Timestamp (UTC)</th>
+              <th>Overall Status</th>
+              <th>Database</th>
+              <th>DB Latency (ms)</th>
+              <th>Heap (MB)</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (entry of visibleHistory(); track entry.timestampUtc) {
+              <tr>
+                <td class="mono-cell">{{ entry.timestampUtc | date: 'yyyy-MM-dd HH:mm:ss' }}</td>
+                <td><app-status-badge [label]="entry.status" [tone]="statusTone(entry.status)" size="sm" /></td>
+                <td><app-status-badge [label]="entry.databaseStatus" [tone]="statusTone(entry.databaseStatus)" size="sm" /></td>
+                <td class="mono-cell">{{ entry.databaseLatencyMs | number: '1.0-2' }}</td>
+                <td class="mono-cell">{{ entry.memoryAllocatedMb | number: '1.0-2' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <app-pagination
+        [page]="historyPage()"
+        [pageSize]="historyPageSize()"
+        [totalCount]="history().length"
+        [pageSizeOptions]="[5, 10, 25]"
+        itemLabel="snapshot(s)"
+        (pageChange)="historyPage.set($event)"
+        (pageSizeChange)="historyPageSize.set($event); historyPage.set(1)"
+      />
+    </section>
+  }
+</div>

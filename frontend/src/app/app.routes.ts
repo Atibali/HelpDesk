@@ -78,6 +78,22 @@ export const routes: Routes = [
         }
       },
       {
+        path: 'admin-security',
+        loadComponent: () => import('./features/admin/security-monitoring/security-monitoring.component').then((m) => m.SecurityMonitoringComponent),
+        canActivate: [roleGuard],
+        data: {
+          roles: ['Admin']
+        }
+      },
+      {
+        path: 'admin-health',
+        loadComponent: () => import('./features/admin/system-health/system-health.component').then((m) => m.SystemHealthComponent),
+        canActivate: [roleGuard],
+        data: {
+          roles: ['Admin']
+        }
+      },
+      {
         path: 'admin',
         loadComponent: () => import('./features/admin/user-management/user-management.component').then((m) => m.UserManagementComponent),
         canActivate: [roleGuard],

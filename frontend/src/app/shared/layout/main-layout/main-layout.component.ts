@@ -80,6 +80,8 @@ export class MainLayoutComponent implements OnInit {
     { label: 'Team Directory', route: '/team', roles: ['ReportingHead'] },
     { label: 'Support Load & Queue', route: '/support-capacity', roles: ['Admin'] },
     { label: 'Manage Users', route: '/admin', roles: ['Admin'] },
+    { label: 'Security Monitoring', route: '/admin-security', roles: ['Admin'] },
+    { label: 'System Health', route: '/admin-health', roles: ['Admin'] },
     { label: 'System Configuration', route: '/admin-settings', roles: ['Admin'] }
   ];
 

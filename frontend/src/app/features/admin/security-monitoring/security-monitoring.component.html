@@ -1,0 +1,177 @@
+<div class="security-monitoring">
+  <header class="hero-card">
+    <div>
+      <div class="eyebrow">
+        <span class="role-badge">Security Operations</span>
+        @if (summary(); as data) {
+          <span>{{ data.totalEventCount }} matching event(s)</span>
+        }
+      </div>
+      <h1>Security Monitoring &amp; Threat Telemetry</h1>
+      <p>Track authentication failures, brute-force alerts, CSRF rejections, and API rate-limit events.</p>
+    </div>
+
+    <div class="hero-actions">
+      <button
+        type="button"
+        class="btn-secondary"
+        [class.btn-active]="autoRefresh()"
+        (click)="toggleAutoRefresh()"
+      >
+        {{ autoRefresh() ? 'Auto-Refresh: ON (15s)' : 'Auto-Refresh: OFF' }}
+      </button>
+      <button type="button" class="btn-secondary" [disabled]="loading()" (click)="loadEvents()">
+        {{ loading() ? 'Refreshing...' : 'Refresh' }}
+      </button>
+    </div>
+  </header>
+
+  @if (errorMessage()) {
+    <section class="state-card state-error">{{ errorMessage() }}</section>
+  }
+
+  @if (loading() && !summary()) {
+    <section class="state-card">Loading security telemetry...</section>
+  } @else if (summary(); as data) {
+    <section class="kpi-grid" aria-label="Security Telemetry Counters">
+      <article class="kpi-card" [class.kpi-danger]="data.activeBruteForceAlerts > 0">
+        <span class="kpi-label">Active Brute-Force Alerts</span>
+        <span class="kpi-value">{{ data.activeBruteForceAlerts }}</span>
+        <span class="kpi-hint">
+          {{ data.flaggedClientIps.length }} flagged IP(s) currently monitored
+        </span>
+      </article>
+
+      <article class="kpi-card" [class.kpi-warn]="data.totalFailedLogins > 0">
+        <span class="kpi-label">Failed Logins</span>
+        <span class="kpi-value">{{ data.totalFailedLogins }}</span>
+        <span class="kpi-hint">{{ data.totalSuccessfulLogins }} successful login(s)</span>
+      </article>
+
+      <article class="kpi-card" [class.kpi-warn]="data.totalRateLimitRejections > 0">
+        <span class="kpi-label">Rate-Limit Rejections</span>
+        <span class="kpi-value">{{ data.totalRateLimitRejections }}</span>
+        <span class="kpi-hint">HTTP 429 throttled requests</span>
+      </article>
+
+      <article class="kpi-card" [class.kpi-warn]="data.totalCsrfFailures > 0">
+        <span class="kpi-label">CSRF Failures</span>
+        <span class="kpi-value">{{ data.totalCsrfFailures }}</span>
+        <span class="kpi-hint">Rejected mutating requests</span>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-label">401 / 403 Attempts</span>
+        <span class="kpi-value">{{ data.totalUnauthorizedAttempts + data.totalForbiddenAttempts }}</span>
+        <span class="kpi-hint">
+          {{ data.totalUnauthorizedAttempts }} unauthorized · {{ data.totalForbiddenAttempts }} forbidden
+        </span>
+      </article>
+    </section>
+
+    @if (data.flaggedClientIps.length > 0) {
+      <section class="alert-banner" role="alert">
+        <div>
+          <strong>Brute-Force Protection Active:</strong>
+          <span>Flagged client IP(s):</span>
+        </div>
+        <div class="flagged-ips">
+          @for (ip of data.flaggedClientIps; track ip) {
+            <app-status-badge [label]="ip" tone="rose" [mono]="true" />
+          }
+        </div>
+      </section>
+    }
+
+    <section class="panel-card">
+      <div class="panel-head">
+        <h2>Security Event Audit Stream</h2>
+        <span>Page {{ data.page }} · {{ data.totalEventCount }} event(s)</span>
+      </div>
+
+      <form class="filter-bar" (ngSubmit)="applyFilters()">
+        <label class="filter-field">
+          <span>Event Type</span>
+          <select name="eventType" [ngModel]="eventType()" (ngModelChange)="eventType.set($event); applyFilters()">
+            <option value="">All Event Types</option>
+            @for (type of eventTypeOptions; track type) {
+              <option [value]="type">{{ type }}</option>
+            }
+          </select>
+        </label>
+
+        <label class="filter-field">
+          <span>Severity</span>
+          <select name="severity" [ngModel]="severity()" (ngModelChange)="severity.set($event); applyFilters()">
+            <option value="">All Severities</option>
+            @for (sev of severityOptions; track sev) {
+              <option [value]="sev">{{ sev }}</option>
+            }
+          </select>
+        </label>
+
+        <label class="filter-field filter-search">
+          <span>Search</span>
+          <input
+            type="text"
+            name="search"
+            placeholder="Search IP, email, path, or detail..."
+            [ngModel]="search()"
+            (ngModelChange)="search.set($event)"
+          />
+        </label>
+
+        <div class="filter-actions">
+          <button type="submit" class="btn-primary">Apply</button>
+          <button type="button" class="btn-secondary" (click)="clearFilters()">Reset</button>
+        </div>
+      </form>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Timestamp (UTC)</th>
+              <th>Event Type</th>
+              <th>Severity</th>
+              <th>Client IP</th>
+              <th>Actor</th>
+              <th>Path</th>
+              <th>Detail</th>
+            </tr>
+          </thead>
+          <tbody>
+            @if (data.recentEvents.length === 0) {
+              <tr>
+                <td colspan="7" class="empty-cell">No security events match the current filters.</td>
+              </tr>
+            } @else {
+              @for (evt of data.recentEvents; track evt.timestampUtc + evt.eventType + evt.detail) {
+                <tr>
+                  <td class="mono-cell">{{ evt.timestampUtc | date: 'yyyy-MM-dd HH:mm:ss' }}</td>
+                  <td><app-status-badge [label]="evt.eventType" [tone]="eventTone(evt.eventType)" size="sm" /></td>
+                  <td><app-status-badge [label]="evt.severity" [tone]="severityTone(evt.severity)" size="sm" /></td>
+                  <td class="mono-cell">{{ evt.clientIp || 'unknown' }}</td>
+                  <td>{{ evt.userEmail || (evt.userId ? 'User #' + evt.userId : 'Anonymous') }}</td>
+                  <td class="mono-cell">{{ evt.path || '—' }}</td>
+                  <td>{{ evt.detail }}</td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <app-pagination
+        [page]="data.page"
+        [pageSize]="data.pageSize"
+        [totalCount]="data.totalEventCount"
+        [pageSizeOptions]="[10, 15, 25, 50]"
+        [disabled]="loading()"
+        itemLabel="event(s)"
+        (pageChange)="onPageChange($event)"
+        (pageSizeChange)="onPageSizeChange($event)"
+      />
+    </section>
+  }
+</div>
