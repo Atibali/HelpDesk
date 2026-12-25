@@ -32,6 +32,8 @@ export class SecurityMonitoringComponent implements OnInit {
   protected readonly eventTypeOptions = [
     'AuthLoginSucceeded',
     'AuthLoginFailed',
+    'AuthPasswordChanged',
+    'AuthPasswordChangeFailed',
     'AuthLogout',
     'BruteForceAlert',
     'RateLimitExceeded',
@@ -130,10 +132,12 @@ export class SecurityMonitoringComponent implements OnInit {
       case 'RateLimitExceeded':
       case 'CsrfValidationFailed':
       case 'AuthLoginFailed':
+      case 'AuthPasswordChangeFailed':
       case 'UnauthorizedAccess':
       case 'ForbiddenAccess':
         return 'amber';
       case 'AuthLoginSucceeded':
+      case 'AuthPasswordChanged':
         return 'emerald';
       default:
         return 'slate';

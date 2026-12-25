@@ -66,4 +66,26 @@ describe('SecurityMonitoringComponent', () => {
       search: ''
     });
   });
+
+  it('includes AuthPasswordChanged and AuthPasswordChangeFailed in event type filter options', async () => {
+    const getSecurityEvents = vi.fn().mockReturnValue(
+      of({ success: true, message: 'OK', data: mockSummary })
+    );
+
+    await TestBed.configureTestingModule({
+      imports: [SecurityMonitoringComponent],
+      providers: [{ provide: AdminService, useValue: { getSecurityEvents } }]
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(SecurityMonitoringComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const options = Array.from(el.querySelectorAll('select[name="eventType"] option')).map((o) =>
+      o.getAttribute('value')
+    );
+
+    expect(options).toContain('AuthPasswordChanged');
+    expect(options).toContain('AuthPasswordChangeFailed');
+  });
 });
