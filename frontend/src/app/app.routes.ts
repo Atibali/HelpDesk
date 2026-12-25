@@ -29,6 +29,7 @@ export const routes: Routes = [
       },
       { path: 'tickets/:id', loadComponent: () => import('./features/tickets/ticket-detail/ticket-detail.component').then((m) => m.TicketDetailComponent) },
       { path: 'notifications', loadComponent: () => import('./features/notifications/notifications.component').then((m) => m.NotificationsComponent) },
+      { path: 'change-password', loadComponent: () => import('./features/auth/change-password/change-password.component').then((m) => m.ChangePasswordComponent) },
       {
         path: 'support-dashboard',
         loadComponent: () => import('./features/support/support-dashboard/support-dashboard.component').then((m) => m.SupportDashboardComponent),

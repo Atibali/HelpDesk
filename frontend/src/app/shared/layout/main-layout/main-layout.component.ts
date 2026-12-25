@@ -82,7 +82,8 @@ export class MainLayoutComponent implements OnInit {
     { label: 'Manage Users', route: '/admin', roles: ['Admin'] },
     { label: 'Security Monitoring', route: '/admin-security', roles: ['Admin'] },
     { label: 'System Health', route: '/admin-health', roles: ['Admin'] },
-    { label: 'System Configuration', route: '/admin-settings', roles: ['Admin'] }
+    { label: 'System Configuration', route: '/admin-settings', roles: ['Admin'] },
+    { label: 'Change Password', route: '/change-password' }
   ];
 
   protected readonly visibleNavItems = computed(() => {

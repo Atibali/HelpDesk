@@ -110,4 +110,26 @@ describe('AuthService', () => {
     expect(service.isAuthenticated()).toBe(false);
     expect(service.currentUser()).toBeNull();
   });
+
+  it('sends changePassword request with CSRF token and credentials', () => {
+    let message = '';
+    service.changePassword({
+      currentPassword: 'Password123!',
+      newPassword: 'Updated!Password2026',
+      confirmNewPassword: 'Updated!Password2026'
+    }).subscribe((res) => {
+      message = res.message;
+    });
+
+    const csrf = httpMock.expectOne(`${environment.apiBaseUrl}/auth/csrf`);
+    csrf.flush({ token: 'auth-csrf-token' });
+
+    const req = httpMock.expectOne(`${environment.apiBaseUrl}/auth/change-password`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.withCredentials).toBe(true);
+    expect(req.request.headers.get('X-CSRF-TOKEN')).toBe('auth-csrf-token');
+    req.flush({ success: true, message: 'Password changed successfully.', data: null });
+
+    expect(message).toBe('Password changed successfully.');
+  });
 });

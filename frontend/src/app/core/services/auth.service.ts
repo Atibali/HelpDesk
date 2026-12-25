@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { Observable, catchError, finalize, map, of, switchMap, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../models/api-response.model';
-import { AuthSession, AuthUser, LoginRequest, LoginResponse } from '../models/auth.model';
+import { AuthSession, AuthUser, ChangePasswordRequest, LoginRequest, LoginResponse } from '../models/auth.model';
 import { ResponseCacheService } from './response-cache.service';
 
 export class CsrfInitializationError extends Error {
@@ -40,6 +40,14 @@ export class AuthService {
           this.csrfToken = null;
         }
       })
+    );
+  }
+
+  changePassword(request: ChangePasswordRequest): Observable<ApiResponse<unknown>> {
+    return this.ensureCsrfToken().pipe(
+      switchMap(() =>
+        this.http.post<ApiResponse<unknown>>(`${this.authBaseUrl}/change-password`, request, { withCredentials: true })
+      )
     );
   }
 
