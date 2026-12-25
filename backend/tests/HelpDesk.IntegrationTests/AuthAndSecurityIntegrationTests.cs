@@ -179,4 +179,73 @@ public sealed class AuthAndSecurityIntegrationTests : IClassFixture<HelpDeskWebA
         Assert.NotNull(authBody?.Data);
         Assert.Equal("employee1@helpdesk.local", authBody.Data.Email);
     }
+
+    [Theory]
+    [InlineData("employee1@helpdesk.local")]
+    [InlineData("support1@helpdesk.local")]
+    [InlineData("head.eng@helpdesk.local")]
+    [InlineData("admin@helpdesk.local")]
+    public async Task ChangePassword_AllRolesCanChangeOwnPasswordAndLoginWithNewPassword(string email)
+    {
+        using var isolatedFactory = new HelpDeskWebApplicationFactory($"HelpDeskChangePwd_{Guid.NewGuid():N}");
+        using var client = await isolatedFactory.CreateAuthenticatedClientAsync(email, "Password123!");
+
+        var newPassword = "Updated!Password2026";
+        var changeResponse = await client.PostAsJsonAsync("/api/auth/change-password", new ChangePasswordRequest
+        {
+            CurrentPassword = "Password123!",
+            NewPassword = newPassword,
+            ConfirmNewPassword = newPassword
+        });
+
+        Assert.Equal(HttpStatusCode.OK, changeResponse.StatusCode);
+        var body = await changeResponse.Content.ReadFromJsonAsync<ApiResponse<object?>>();
+        Assert.NotNull(body);
+        Assert.True(body.Success);
+
+        using var verifyClient = isolatedFactory.CreateSecureClient();
+        var oldLogin = await isolatedFactory.LoginAsync(verifyClient, email, "Password123!");
+        Assert.Equal(HttpStatusCode.Unauthorized, oldLogin.StatusCode);
+
+        var newLogin = await isolatedFactory.LoginAsync(verifyClient, email, newPassword);
+        Assert.Equal(HttpStatusCode.OK, newLogin.StatusCode);
+    }
+
+    [Fact]
+    public async Task ChangePassword_WithWrongCurrentPassword_ReturnsBadRequest()
+    {
+        using var client = await _factory.CreateAuthenticatedClientAsync("employee1@helpdesk.local", "Password123!");
+
+        var response = await client.PostAsJsonAsync("/api/auth/change-password", new ChangePasswordRequest
+        {
+            CurrentPassword = "WrongPassword1!",
+            NewPassword = "Updated!Password2026",
+            ConfirmNewPassword = "Updated!Password2026"
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        Assert.NotNull(body);
+        Assert.False(body.Success);
+    }
+
+    [Fact]
+    public async Task ChangePassword_WithoutAuthentication_ReturnsUnauthorized()
+    {
+        using var client = _factory.CreateSecureClient();
+        var csrf = await HelpDeskWebApplicationFactory.GetCsrfTokenAsync(client);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/change-password")
+        {
+            Content = JsonContent.Create(new ChangePasswordRequest
+            {
+                CurrentPassword = "Password123!",
+                NewPassword = "Updated!Password2026",
+                ConfirmNewPassword = "Updated!Password2026"
+            })
+        };
+        request.Headers.Add("X-CSRF-TOKEN", csrf);
+
+        var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
 }

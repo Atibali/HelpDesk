@@ -116,4 +116,88 @@ public sealed class AuthServiceTests
         Assert.NotNull(result.Data);
         Assert.Equal(user.Email, result.Data.Email);
     }
+
+    [Fact]
+    public async Task ChangePasswordAsync_WithValidRequest_UpdatesPasswordHash()
+    {
+        await using var db = CreateContext();
+        var user = await SeedUserAsync(db);
+        var sut = CreateAuthService(db);
+
+        var changeResult = await sut.ChangePasswordAsync(user.Id, new ChangePasswordRequest
+        {
+            CurrentPassword = "Password123!",
+            NewPassword = "NewStrong!Password9",
+            ConfirmNewPassword = "NewStrong!Password9"
+        });
+
+        Assert.True(changeResult.Succeeded);
+
+        var oldLogin = await sut.LoginAsync(new LoginRequest
+        {
+            Email = user.Email,
+            Password = "Password123!"
+        });
+        Assert.False(oldLogin.Succeeded);
+
+        var newLogin = await sut.LoginAsync(new LoginRequest
+        {
+            Email = user.Email,
+            Password = "NewStrong!Password9"
+        });
+        Assert.True(newLogin.Succeeded);
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_WithIncorrectCurrentPassword_Fails()
+    {
+        await using var db = CreateContext();
+        var user = await SeedUserAsync(db);
+        var sut = CreateAuthService(db);
+
+        var result = await sut.ChangePasswordAsync(user.Id, new ChangePasswordRequest
+        {
+            CurrentPassword = "WrongPassword!",
+            NewPassword = "NewStrong!Password9",
+            ConfirmNewPassword = "NewStrong!Password9"
+        });
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("incorrect", result.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_WithWeakPassword_Fails()
+    {
+        await using var db = CreateContext();
+        var user = await SeedUserAsync(db);
+        var sut = CreateAuthService(db);
+
+        var result = await sut.ChangePasswordAsync(user.Id, new ChangePasswordRequest
+        {
+            CurrentPassword = "Password123!",
+            NewPassword = "weak",
+            ConfirmNewPassword = "weak"
+        });
+
+        Assert.False(result.Succeeded);
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_WhenNewPasswordMatchesCurrent_Fails()
+    {
+        await using var db = CreateContext();
+        var user = await SeedUserAsync(db);
+        var sut = CreateAuthService(db);
+
+        var result = await sut.ChangePasswordAsync(user.Id, new ChangePasswordRequest
+        {
+            CurrentPassword = "Password123!",
+            NewPassword = "Password123!",
+            ConfirmNewPassword = "Password123!"
+        });
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("different", result.Message, StringComparison.OrdinalIgnoreCase);
+    }
 }
