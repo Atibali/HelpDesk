@@ -67,6 +67,82 @@ public sealed class AuthService(
         return AuthResult<UserProfileDto>.Success(MapToProfile(user), "User profile retrieved.");
     }
 
+    public async Task<AuthResult<object?>> ChangePasswordAsync(
+        int userId,
+        ChangePasswordRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await dbContext.Users
+            .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+
+        if (user is null || !user.IsActive)
+        {
+            return AuthResult<object?>.Failure("Authenticated user account was not found or is inactive.");
+        }
+
+        if (!passwordHasher.VerifyPassword(user, user.PasswordHash, request.CurrentPassword))
+        {
+            return AuthResult<object?>.Failure("Current password is incorrect.");
+        }
+
+        if (request.NewPassword != request.ConfirmNewPassword)
+        {
+            return AuthResult<object?>.Failure("New password and confirmation do not match.");
+        }
+
+        if (passwordHasher.VerifyPassword(user, user.PasswordHash, request.NewPassword))
+        {
+            return AuthResult<object?>.Failure("New password must be different from your current password.");
+        }
+
+        var complexityError = ValidatePasswordComplexity(request.NewPassword);
+        if (complexityError is not null)
+        {
+            return AuthResult<object?>.Failure(complexityError);
+        }
+
+        user.PasswordHash = passwordHasher.HashPassword(user, request.NewPassword);
+        user.UpdatedAtUtc = DateTime.UtcNow;
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return AuthResult<object?>.Success(null, "Password changed successfully.");
+    }
+
+    private static string? ValidatePasswordComplexity(string password)
+    {
+        if (string.IsNullOrEmpty(password) || password.Length < 8)
+        {
+            return "New password must be at least 8 characters long.";
+        }
+
+        if (password.Length > 128)
+        {
+            return "New password cannot exceed 128 characters.";
+        }
+
+        if (!password.Any(char.IsUpper))
+        {
+            return "New password must contain at least one uppercase letter.";
+        }
+
+        if (!password.Any(char.IsLower))
+        {
+            return "New password must contain at least one lowercase letter.";
+        }
+
+        if (!password.Any(char.IsDigit))
+        {
+            return "New password must contain at least one number.";
+        }
+
+        if (!password.Any(c => !char.IsLetterOrDigit(c)))
+        {
+            return "New password must contain at least one special character.";
+        }
+
+        return null;
+    }
+
     private static UserProfileDto MapToProfile(User user) => new(
         Id: user.Id,
         EmployeeCode: user.EmployeeCode,

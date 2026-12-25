@@ -128,6 +128,54 @@ public sealed class AuthController(
     }
 
     /// <summary>
+    /// Changes the authenticated user's password after verifying their current password.
+    /// </summary>
+    [HttpPost("change-password")]
+    [Authorize]
+    [ProducesResponseType(typeof(ApiResponse<object?>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> ChangePassword(
+        [FromBody] ChangePasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!int.TryParse(userIdClaim, out var userId))
+        {
+            return Unauthorized(new ApiResponse<object>(false, "Invalid authentication session."));
+        }
+
+        var clientIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var email = User.FindFirstValue(ClaimTypes.Email);
+        var result = await authService.ChangePasswordAsync(userId, request, cancellationToken);
+
+        if (!result.Succeeded)
+        {
+            securityMonitor.RecordEvent(
+                eventType: "AuthPasswordChangeFailed",
+                severity: "Warning",
+                clientIp: clientIp,
+                userId: userId,
+                userEmail: email,
+                path: HttpContext.Request.Path.Value,
+                detail: result.Message);
+
+            return BadRequest(new ApiResponse<object>(false, result.Message));
+        }
+
+        securityMonitor.RecordEvent(
+            eventType: "AuthPasswordChanged",
+            severity: "Information",
+            clientIp: clientIp,
+            userId: userId,
+            userEmail: email,
+            path: HttpContext.Request.Path.Value,
+            detail: "User changed their password.");
+
+        return Ok(new ApiResponse<object?>(true, result.Message, null));
+    }
+
+    /// <summary>
     /// Revokes the server-side session and expires the session cookie.
     /// </summary>
     [HttpPost("logout")]
